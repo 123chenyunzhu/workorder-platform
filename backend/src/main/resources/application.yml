@@ -13,7 +13,9 @@ spring:
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
       minimum-idle: 2
-      connection-timeout: 5000
+      # 托管库（如 TiDB Cloud）跨区 TLS 握手较慢，云上需放宽到 30000，否则 Fail-fast 直接起不来
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:10000}
+      validation-timeout: 5000
   flyway:
     enabled: true
     baseline-on-migrate: true
