@@ -301,3 +301,23 @@ workorder-platform/
 - 未做附件上传、SLA 计时钟、邮件通知、审批流（`GLOSSARY.md` 的「明确不做」里已列出）。
 - 免费托管实例会冷启动，首屏可能等待 30 秒左右。
 - 前端未做路由级代码分割，首包偏大（后续可按页面 `import()` 拆包）。
+
+## 13. 面试速答
+
+**简历里可以这么写**
+
+> 独立实现 Spring Boot 3 + Vue3 的企业工单系统：显式状态转移表 + 角色守卫 + 乐观锁保证流转正确性，
+> 统一返回体与全局异常、参数校验、分页条件查询、Excel 导出（与列表共用查询对象），
+> 69 个自动化测试（含 12 个 MockMvc），Docker Compose 一键起全套，GitHub Actions 持续集成。
+
+**五个高频追问**
+
+| 问题 | 一句话答案 | 展开在哪 |
+|---|---|---|
+| 状态机为什么不用 if/else？ | 七条边是可穷举的，写成表后新增流转只改一行枚举，测试按边参数化，service 不再散落判断 | `TicketTransition`、`docs/adr/0001` |
+| 乐观锁冲突用户看到什么？ | `updateById` 返回 0 → 抛 409「已被他人修改，请刷新」，前端弹提示并保留当前输入 | `TicketService.updateOrConflict` |
+| 为什么用 `WO-yyyyMMdd-0001` 这种单号？ | 业务上要人类可读、按天可排序；先插库拿自增 id 再回填，回填不夹带 version 条件，避免破坏乐观锁 | `TicketService.submit` |
+| 导出和列表怎么保证一致？ | 两个入口都从同一个 `TicketQuery` 生成 wrapper，导出只是不分页；上限 5 万行，EasyExcel 流式写 | `TicketQuery`、`TicketExportService` |
+| JWT 无状态怎么做登出？ | 前端清 token + 服务端短 TTL（8h）；要强登出就加一份 token 黑名单或改 refresh token 方案 | `JwtService`、README 第 7 节 |
+
+**演示脚本**见 [`docs/DEMO.md`](docs/DEMO.md)（含 3 分钟版与 90 秒版）。
