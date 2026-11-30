@@ -1,0 +1,27 @@
+# Render Blueprint：绑卡后一条命令即可复现整套线上环境（Render 无托管 MySQL，库用 TiDB Cloud / 任何 MySQL 兼容服务）
+# 用法：Render Dashboard -> New -> Blueprint -> 选本仓库；随后在 Environment 里填 DB_URL / DB_USERNAME / DB_PASSWORD / JWT_SECRET
+services:
+  - type: web
+    name: workorder-platform
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeploy: true
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_CONNECTION_TIMEOUT
+        value: "30000"
+      - key: JAVA_OPTS
+        value: "-XX:MaxRAMPercentage=70 -XX:+UseSerialGC"

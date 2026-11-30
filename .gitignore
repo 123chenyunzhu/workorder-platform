@@ -6,6 +6,9 @@ node_modules/
 *.jar
 !.mvn/wrapper/maven-wrapper.jar
 
+# 单镜像部署时前端产物由 Docker 构建阶段拷进 classpath:/static，不进仓库
+backend/src/main/resources/static/
+
 # IDE
 .idea/
 *.iml
