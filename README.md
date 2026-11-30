@@ -12,10 +12,23 @@ Docker Compose 一条命令起全套，GitHub Actions 跑 69 个自动化测试�
 
 ## 1. 在线体验
 
+**https://workorder-platform-production.up.railway.app**
+
+前后端打在一个镜像里（Spring Boot 同时托管 SPA 与 `/api`），所以只需要一个地址：
+
 | 入口 | 地址 |
 |---|---|
-| 前端 | _部署完成后填写_ |
-| 后端 API 文档（Swagger UI） | _部署完成后填写_ `/swagger-ui.html` |
+| 应用（登录后即是工单列表） | https://workorder-platform-production.up.railway.app |
+| 后端 API 文档（Swagger UI） | https://workorder-platform-production.up.railway.app/swagger-ui/index.html |
+| 健康检查 | https://workorder-platform-production.up.railway.app/actuator/health |
+
+托管环境说明（都是免费档，值得提前知道）：
+
+- 应用跑在 Railway 免费实例（1 副本，无自定义域名），数据库是 TiDB Cloud Starter（MySQL 兼容，东京）。
+- **应用和库跨区**（弗吉尼亚 ↔ 东京），加上免费库会回收空闲连接，冷请求要 10 秒左右建连；
+  连续操作时是秒级。真实项目会把应用和库放同一区域，这里是为同时满足“免卡 + 免费”做的取舍。
+- 免费实例有额度上限，长期可用性不如绑卡的正式环境；仓库里已备好 `render.yaml`（Render 新加坡）
+  和 `deploy/Dockerfile`，换宿主只需要重填环境变量。
 
 演示账号（Flyway 种子数据）：
 
@@ -56,7 +69,7 @@ Docker Compose 一条命令起全套，GitHub Actions 跑 69 个自动化测试�
 | 5 | 参数校验 | Bean Validation + `Create/Update` 分组 + 自定义 `@EnumValue` 枚举校验器 | 传 `{"title":""}` → 400，响应带字段级错误 |
 | 6 | Excel 导出 | `ticket/export/TicketExportService`：与列表复用同一 `TicketQuery`，EasyExcel 流式写出，上限 5 万行 | 筛选后导出，行数与筛选结果一致 |
 | 7 | Docker Compose 一键起 | `infra/docker-compose.yml`：MySQL 8.4 + 后端 + Nginx 前端，含健康检查与启动顺序，Flyway 自动建表灌种子 | 新机器 `docker compose up -d` 即可登录 |
-| 8 | 可访问的部署地址 | 后端容器部署到 Render，数据库用托管 MySQL，前端静态托管（见第 8 节） | 打开地址登录 → 建单 → 流转 → 导出 |
+| 8 | 可访问的部署地址 | 单镜像部署到 Railway，数据库用 TiDB Cloud Starter（MySQL 兼容），前后端同源（见第 8 节） | 打开 <https://workorder-platform-production.up.railway.app> 登录 → 建单 → 流转 → 导出 |
 | 9 | 自动化测试与 CI | 69 个测试（含 12 个 MockMvc），GitHub Actions `./mvnw -B verify` + `docker compose config` + `docker build` | 见 Actions 徽章；本地 `cd backend && ./mvnw verify` |
 
 ---
@@ -209,20 +222,34 @@ cd frontend && npm install && npm run dev   # http://localhost:5173，/api 代�
 | `JWT_SECRET` | HS256 密钥，≥32 字节 | 本地开发用占位值 |
 | `JWT_TTL` | token 有效期（ISO-8601） | `PT8H` |
 | `CORS_ALLOWED_ORIGINS` | 允许的前端源，逗号分隔 | `http://localhost:5173,http://localhost:4173` |
-| `DB_POOL_SIZE` | HikariCP 最大连接数 | `10`（免费实例建议 `3`） |
+| `DB_POOL_SIZE` | HikariCP 最大连接数 | `10`（免费实例建议 `3`~`5`） |
+| `DB_CONNECTION_TIMEOUT` | 取连接超时（毫秒），跨区托管库要放宽 | `10000`（云上建议 `60000`） |
+| `SERVER_PORT` / `PORT` | 应用端口，平台注入 `PORT` 时优先用它 | `8080` |
 
 ---
 
 ## 8. 部署
 
-目标形态：**后端容器 + 托管 MySQL + 前端静态站点**，零服务器运维。
+实际形态：**单个 Docker 镜像（Spring Boot 托管 SPA + API）+ 托管 MySQL（TiDB Cloud Starter）+ Render/Railway 之类容器平台**，
+零服务器运维。
 
-1. 数据库：托管 MySQL 8（Aiven / TiDB Cloud Serverless 免费档），拿到 `host/port/user/password`。
-2. 后端：`backend/Dockerfile` 多阶段构建（temurin 21 → jre，非 root 运行），平台注入
-   `DB_URL / DB_USERNAME / DB_PASSWORD / JWT_SECRET / CORS_ALLOWED_ORIGINS`，健康检查走 `/actuator/health`。
-3. 前端：`npm run build` 产物上传静态托管；构建时用 `VITE_API_BASE` 指向后端 `/api`，
-   前端 history 路由需要 SPA fallback（Nginx 用 `try_files ... /index.html`）。
-4. 备选（更贴近真实交付）：任意 VPS 上 `docker compose up -d` + Caddy/Nginx 反代自动 HTTPS，不改一行代码。
+`deploy/Dockerfile` 三段构建：Node 构建前端 → Maven 打包后端（把 `dist` 拷进 `classpath:/static`）→ JRE 运行时。
+镜像里只有一个进程、一个端口，前端不再需要单独的静态托管和 CORS 配置；`SpaFallbackConfig` 把未命中的前端路由回落到 `index.html`，
+`SecurityConfig` 里 `/api/**` 仍需登录、其余 GET 放行。
+
+线上这套的部署步骤（都已在本仓库里配好）：
+
+1. 数据库：TiDB Cloud Starter 建实例（AWS 东京，免费 5GiB / 50M RU，无需信用卡），
+   控制台 Connect 面板拿 `host/port/user/password`（公共端点强制 TLS），
+   用 JDBC 执行一次 `CREATE DATABASE workorder`，表结构交给应用启动时的 Flyway。
+2. 容器平台：Railway / Render 新建服务，指向本仓库，构建用 `deploy/Dockerfile`（`railway.json`、`render.yaml` 已写好）。
+3. 注入环境变量（见第 7 节），`DB_URL` 形如
+   `jdbc:mysql://<host>:4000/workorder?sslMode=REQUIRED&serverTimezone=UTC&characterEncoding=UTF-8`；
+   端口用平台注入的 `PORT`，健康检查 `/actuator/health`，再生成域名即可。
+4. 跨区部署要留意：免费托管库会回收空闲连接，而 TLS 建连本身要几秒，
+   所以 `DB_CONNECTION_TIMEOUT` 要放宽（本仓库默认 10s，云上实测给到 60s 更稳），并把 Hikari 的
+   `minimum-idle`、`keepalive-time` 调大，尽量让连接池保持热连接。
+5. 另一条路：任意 VPS 上 `docker compose up -d` + Caddy/Nginx 反代自动 HTTPS，不改一行代码。
 
 ---
 
