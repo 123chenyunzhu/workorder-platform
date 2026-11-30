@@ -1,5 +1,6 @@
 package com.workorder.ticket;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.workorder.auth.AuthUser;
@@ -86,22 +87,27 @@ public class TicketService {
     }
 
     @Transactional(readOnly = true)
-    public PageResult<TicketSummary> page(AuthUser actor, TicketQuery query) {
+    public PageResult<TicketSummary> page(AuthUser actor, TicketFilter filter) {
         Long scope = actor.role() == Role.EMPLOYEE ? actor.id() : null;
-        Page<Ticket> result = ticketMapper.selectPage(query.toPage(), query.toWrapper(scope));
+        Page<Ticket> result = ticketMapper.selectPage(filter.toPage(), filter.toWrapper(scope));
         return PageResult.of(result, summaryMapper(result.getRecords()));
     }
 
     /**
-     * 导出用：同样的筛选条件，同样的数据边界，只是不分页。
+     * 导出用：同样的筛选条件，同样的数据边界，只是不分页。超过上限直接拒绝，
+     * 不做截断——截断会产出一份「看起来完整其实不全」的文件。
      */
     @Transactional(readOnly = true)
-    public List<TicketSummary> listForExport(AuthUser actor, TicketQuery query, int limit) {
+    public List<TicketSummary> listForExport(AuthUser actor, TicketFilter filter) {
         Long scope = actor.role() == Role.EMPLOYEE ? actor.id() : null;
-        Page<Ticket> page = new Page<>(1, limit);
-        page.setSearchCount(false);
-        page.setOrders(query.toPage().orders());
-        List<Ticket> tickets = ticketMapper.selectPage(page, query.toWrapper(scope)).getRecords();
+        LambdaQueryWrapper<Ticket> wrapper = filter.toWrapper(scope);
+        long total = ticketMapper.selectCount(wrapper);
+        if (total > TicketFilter.MAX_EXPORT_ROWS) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM,
+                    "筛选结果 %d 条，超过单次导出上限 %d 条，请先缩小范围"
+                            .formatted(total, TicketFilter.MAX_EXPORT_ROWS));
+        }
+        List<Ticket> tickets = ticketMapper.selectPage(filter.toExportPage(), wrapper).getRecords();
         return tickets.stream().map(summaryMapper(tickets)).toList();
     }
 

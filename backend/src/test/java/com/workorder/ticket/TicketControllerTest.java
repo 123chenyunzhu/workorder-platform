@@ -76,6 +76,23 @@ class TicketControllerTest {
     }
 
     @Test
+    @DisplayName("非法排序字段返回 400，而不是静默回落到默认排序")
+    void invalidSortByIsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/tickets").param("sortBy", "id; drop table ticket"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString("sortBy")));
+    }
+
+    @Test
+    @DisplayName("页大小越界返回 400")
+    void oversizedPageIsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/tickets").param("size", "5000"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(40000));
+    }
+
+    @Test
     @DisplayName("工单不存在映射为 404")
     void missingTicketIsNotFound() throws Exception {
         when(ticketService.detail(any(), eq(999L))).thenThrow(BusinessException.notFound("工单"));

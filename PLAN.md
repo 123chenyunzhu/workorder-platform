@@ -7,7 +7,7 @@
 
 ```
 workorder-platform/
-├── backend/                 # Spring Boot 3.3 · JDK 21 · 单 Maven 模块 · mvnw
+├── backend/                 # Spring Boot 3.5 · JDK 21 · 单 Maven 模块 · mvnw
 │   └── src/main/java/.../{auth,ticket,customer,common,infra}
 ├── frontend/                # Vue3 + Vite + Element Plus + Pinia
 ├── infra/                   # docker-compose.yml · nginx.conf · mysql init
@@ -36,11 +36,11 @@ workorder-platform/
 | # | 需求 | 落在哪里 | 怎么验收 |
 |---|---|---|---|
 | 1 | JWT 鉴权与角色 | `auth`：登录发 token、`JwtAuthenticationFilter`、`@PreAuthorize`；角色守卫在转移表里 | 无 token→401；EMPLOYEE 调管理员接口→403；smoke 脚本断言 |
-| 2 | 分页条件查询 | `TicketQuery`（状态/优先级/分类/客户/处理人/关键词/时间区间）+ MyBatis-Plus `Page`，排序字段白名单 | MockMvc 断言 `total`、`records` 长度、非法排序参数被拒 |
+| 2 | 分页条件查询 | `TicketFilter`（状态/优先级/分类/客户/处理人/关键词/时间区间 + 排序白名单 + 分页边界）+ MyBatis-Plus `Page` | MockMvc 断言 `total`、`records` 长度、非法排序参数被拒 |
 | 3 | 状态流转 | `TicketTransition` 枚举表 + 前置条件 + `version` 乐观锁 + `Activity` 时间线 | 参数化测试：5 条合法边通过，12 条非法边 409 |
 | 4 | 统一返回体与全局异常 | `ApiResponse<T>`、`ErrorCode`、`@RestControllerAdvice`、`traceId` | MockMvc 断言 400/403/404/409/500 的结构一致 |
 | 5 | 参数校验 | Bean Validation + `Create/Update` 分组 + 枚举自定义校验 | 非法 payload→400，`fieldErrors` 有字段级消息 |
-| 6 | Excel 导出 | `TicketExportService`，与列表复用同一 `TicketQuery`，流式写出，上限 5 万行 | 导出后回读断言表头与行数，且筛选条件生效 |
+| 6 | Excel 导出 | `TicketExportService`，与列表复用同一 `TicketFilter`，流式写出，超过 5000 行返回 400 | 导出后回读断言表头与行数，且筛选条件生效 |
 | 7 | docker-compose 一键起库 | `infra/docker-compose.yml`：mysql8 + backend + nginx(frontend)，Flyway 自动建表 | 新机器 `docker compose up -d` 后 smoke 脚本 200 |
 | 8 | 可访问部署地址 | Render(后端) + Aiven MySQL + Cloudflare Pages(前端)；VPS 方案备用 | 公网 URL 登录 → 建单 → 流转 → 导出 |
 | 9 | 测试与 CI | 30+ JUnit（状态机/服务/导出/JWT/校验）、10+ MockMvc、Actions `build+test` | `./mvnw verify` 与 Actions 双绿 |
@@ -70,12 +70,12 @@ workorder-platform/
 |---|---|---|
 | 本机无 Docker Desktop | 无法本地验证 compose | 以 GitHub Actions 里 `docker build` + 云端部署验证，本机只跑 `spring-boot:run` |
 | 免费 MySQL 连接数少 | 连接池默认值会打满 | HikariCP `maximum-pool-size=3`，profile 区分 |
-| Excel 大结果集 OOM | 导出 5 万行崩 | 流式写出 + 上限截断 + 提示改用筛选条件 |
+| Excel 大结果集 OOM | 一次导出把内存打满 | 先 count，超过 5000 行返回 400 + 提示缩小范围；EasyExcel 流式写 |
 | 三周时间被课程打断 | 前端来不及 | 前端优先做列表/详情两页，客户页降级为只读 |
 
 ## 7. 完成定义（DoD）
 
-1. `./mvnw verify` 绿；Actions 绿；测试数 ≥ 40。
+1. `./mvnw verify` 绿；Actions 绿；测试数 ≥ 40（当前 81）。
 2. 公网地址可登录，能完成"建单 → 指派 → 解决 → 驳回 → 关闭 → 导出"。
 3. README 含：架构图、接口表、状态机图、启动方式、演示账号、截图。
 4. 简历可写的一句话：*"独立实现 Spring Boot 3 + Vue3 工单系统，声明式状态机与 RBAC，40+ 自动化测试，Docker Compose 一键部署。"*

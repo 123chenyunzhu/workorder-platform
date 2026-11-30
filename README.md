@@ -4,7 +4,7 @@
 全流程有权限校验、乐观锁保护、时间线留痕，并支持按条件导出 Excel。
 
 后端 Spring Boot 3 + MyBatis-Plus + MySQL + Flyway，前端 Vue 3 + Element Plus，
-Docker Compose 一条命令起全套，GitHub Actions 跑 69 个自动化测试。
+Docker Compose 一条命令起全套，GitHub Actions 跑 81 个自动化测试。
 
 [![CI](https://github.com/123chenyunzhu/workorder-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/123chenyunzhu/workorder-platform/actions/workflows/ci.yml)
 
@@ -63,14 +63,14 @@ Docker Compose 一条命令起全套，GitHub Actions 跑 69 个自动化测试�
 | # | 需求 | 实现位置 | 怎么验证 |
 |---|---|---|---|
 | 1 | JWT 鉴权与角色权限 | `auth/`：`AuthService` 签发 HS256 token，`JwtAuthenticationFilter` 解析并写入 `SecurityContext`，`SecurityConfig` 定义 URL 级规则，`@PreAuthorize` 做方法级校验 | 不带 token 请求任意 `/api/**` → 401；EMPLOYEE 调 `/api/users` → 403 |
-| 2 | 分页 + 多条件查询 | `ticket/TicketQuery`：状态、优先级、分类、客户、处理人、关键词、创建时间区间 + 排序白名单；MyBatis-Plus `Page` 分页 | `GET /api/tickets?status=IN_PROGRESS&page=1&size=10`；非法 `sortBy` → 400 |
+| 2 | 分页 + 多条件查询 | `ticket/TicketFilter`：状态、优先级、分类、客户、处理人、关键词、创建时间区间 + 排序白名单 + 分页边界，一处归一化后翻译成 wrapper；MyBatis-Plus `Page` 分页 | `GET /api/tickets?status=IN_PROGRESS&page=1&size=10`；非法 `status` / `sortBy` / `page` / `size` 一律 400 |
 | 3 | 工单状态流转 | `ticket/TicketTransition`：7 条转移边 + 角色守卫 + 前置条件（如 RESOLVE 必须带结论），配 `version` 乐观锁与 `ticket_activity` 时间线 | 详见第 5 节状态机；非法跳转 → 409 / 403 |
 | 4 | 统一返回体与全局异常 | `common/ApiResponse`（`code/message/data/traceId`）、`ErrorCode` 枚举、`GlobalExceptionHandler`（`@RestControllerAdvice`）、`TraceIdFilter` 注入 traceId | 任意错误响应结构一致，`traceId` 可用于串联日志 |
 | 5 | 参数校验 | Bean Validation + `Create/Update` 分组 + 自定义 `@EnumValue` 枚举校验器 | 传 `{"title":""}` → 400，响应带字段级错误 |
-| 6 | Excel 导出 | `ticket/export/TicketExportService`：与列表复用同一 `TicketQuery`，EasyExcel 流式写出，上限 5 万行 | 筛选后导出，行数与筛选结果一致 |
+| 6 | Excel 导出 | `ticket/export/TicketExportService`：与列表复用同一 `TicketFilter`，EasyExcel 流式写出；超过 5000 行直接 400，不截断 | 筛选后导出，行数与筛选结果一致 |
 | 7 | Docker Compose 一键起 | `infra/docker-compose.yml`：MySQL 8.4 + 后端 + Nginx 前端，含健康检查与启动顺序，Flyway 自动建表灌种子 | 新机器 `docker compose up -d` 即可登录 |
 | 8 | 可访问的部署地址 | 单镜像部署到 Railway，数据库用 TiDB Cloud Starter（MySQL 兼容），前后端同源（见第 8 节） | 打开 <https://workorder-platform-production.up.railway.app> 登录 → 建单 → 流转 → 导出 |
-| 9 | 自动化测试与 CI | 69 个测试（含 12 个 MockMvc），GitHub Actions `./mvnw -B verify` + `docker compose config` + `docker build` | 见 Actions 徽章；本地 `cd backend && ./mvnw verify` |
+| 9 | 自动化测试与 CI | 81 个测试（含 14 个 MockMvc），GitHub Actions `./mvnw -B verify` + `docker compose config` + `docker build` | 见 Actions 徽章；本地 `cd backend && ./mvnw verify` |
 
 ---
 
@@ -259,19 +259,19 @@ cd frontend && npm install && npm run dev   # http://localhost:5173，/api 代�
 cd backend && ./mvnw verify
 ```
 
-当前 **69 个测试全绿**（`Tests run: 69, Failures: 0, Errors: 0`）：
+当前 **81 个测试全绿**（`Tests run: 81, Failures: 0, Errors: 0`）：
 
 | 测试类 | 数量 | 覆盖 |
 |---|---|---|
 | `TicketTransitionTest` | 27 | 7 条合法边、非法边、角色守卫、终态判定 |
 | `TicketServiceTest` | 10 | 提交、指派、结论必填、驳回、关闭、重开、乐观锁冲突、时间线 |
-| `TicketQueryTest` | 5 | 参数归一化、非法枚举转 400、排序白名单、分页边界 |
+| `TicketFilterTest` | 15 | 参数归一化、枚举/排序/分页越界一律 400、关键词去空白、数据边界进 WHERE、导出口不分页 |
 | `JwtServiceTest` | 4 | 签发解析、过期、篡改、角色声明 |
 | `JwtAuthenticationFilterTest` | 3 | 带 token / 无 token / 非法 token |
 | `CustomerServiceTest` | 4 | 创建、更新、软删除、名称唯一 |
 | `TicketExcelRowTest` | 2 | 字段映射、枚举中文化 |
 | `TicketExportServiceTest` | 2 | EasyExcel 写出后回读校验行数与单元格 |
-| `TicketControllerTest` | 9 | MockMvc：登录态、分页、详情 404、创建 400、流转 403/409、导出 Content-Type |
+| `TicketControllerTest` | 11 | MockMvc：登录态、分页、非法枚举/排序/页大小 400、详情 404、创建 400、流转 403/409、导出 Content-Type |
 | `AuthControllerTest` | 3 | MockMvc：登录成功、密码错误、`/me` |
 
 CI（`.github/workflows/ci.yml`）：`backend` job 跑 `./mvnw -B verify` 并上传 surefire 报告；
@@ -304,7 +304,7 @@ workorder-platform/
 │   ├── src/main/resources/
 │   │   ├── application.yml
 │   │   └── db/migration/ # V1__schema.sql、V2__seed.sql
-│   ├── src/test/java/    # 69 个测试
+│   ├── src/test/java/    # 81 个测试
 │   └── Dockerfile
 ├── frontend/            # Vue3 + Vite（登录/工单列表/工单详情/客户/用户）
 ├── infra/docker-compose.yml
@@ -319,7 +319,7 @@ workorder-platform/
 
 - **状态机用显式转移表**，而不是在 service 里堆 `if/else`：新增流转只改枚举，测试参数化覆盖，前端按钮由后端 `allowedActions` 驱动。
 - **工单号 `WO-yyyyMMdd-0001` 用插入后回填**：先拿自增 id 再拼单号，回填走不带 version 条件的 `LambdaUpdate`，避免打乱乐观锁版本。
-- **导出与列表共用 `TicketQuery`**：所见即所导，不会出现"筛了却导出全量"的经典 bug。
+- **导出与列表共用 `TicketFilter`**：所见即所导，不会出现"筛了却导出全量"的经典 bug；超过 5000 行直接拒绝而不是截断。
 - **`PageResult` 与 MyBatis-Plus `IPage` 解耦**：对外契约不随 ORM 变化。
 - **响应体带 `traceId`**：前端弹错时让用户报 traceId，后端按 `%X{traceId}` 直接定位日志。
 
@@ -335,7 +335,7 @@ workorder-platform/
 
 > 独立实现 Spring Boot 3 + Vue3 的企业工单系统：显式状态转移表 + 角色守卫 + 乐观锁保证流转正确性，
 > 统一返回体与全局异常、参数校验、分页条件查询、Excel 导出（与列表共用查询对象），
-> 69 个自动化测试（含 12 个 MockMvc），Docker Compose 一键起全套，GitHub Actions 持续集成。
+> 81 个自动化测试（含 14 个 MockMvc），Docker Compose 一键起全套，GitHub Actions 持续集成。
 
 **五个高频追问**
 
@@ -344,7 +344,7 @@ workorder-platform/
 | 状态机为什么不用 if/else？ | 七条边是可穷举的，写成表后新增流转只改一行枚举，测试按边参数化，service 不再散落判断 | `TicketTransition`、`docs/adr/0001` |
 | 乐观锁冲突用户看到什么？ | `updateById` 返回 0 → 抛 409「已被他人修改，请刷新」，前端弹提示并保留当前输入 | `TicketService.updateOrConflict` |
 | 为什么用 `WO-yyyyMMdd-0001` 这种单号？ | 业务上要人类可读、按天可排序；先插库拿自增 id 再回填，回填不夹带 version 条件，避免破坏乐观锁 | `TicketService.submit` |
-| 导出和列表怎么保证一致？ | 两个入口都从同一个 `TicketQuery` 生成 wrapper，导出只是不分页；上限 5 万行，EasyExcel 流式写 | `TicketQuery`、`TicketExportService` |
+| 导出和列表怎么保证一致？ | 两个入口都从同一个 `TicketFilter` 生成 wrapper，导出只是不分页；先 count，超过 5000 行返回 400，EasyExcel 流式写 | `TicketFilter`、`TicketExportService` |
 | JWT 无状态怎么做登出？ | 前端清 token + 服务端短 TTL（8h）；要强登出就加一份 token 黑名单或改 refresh token 方案 | `JwtService`、README 第 7 节 |
 
 **演示脚本**见 [`docs/DEMO.md`](docs/DEMO.md)（含 3 分钟版与 90 秒版）。

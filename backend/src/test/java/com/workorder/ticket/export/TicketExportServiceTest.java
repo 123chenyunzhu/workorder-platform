@@ -3,7 +3,7 @@ package com.workorder.ticket.export;
 import com.alibaba.excel.EasyExcel;
 import com.workorder.auth.AuthUser;
 import com.workorder.auth.Role;
-import com.workorder.ticket.TicketQuery;
+import com.workorder.ticket.TicketFilter;
 import com.workorder.ticket.TicketService;
 import com.workorder.ticket.dto.TicketSummary;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +20,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -40,11 +39,11 @@ class TicketExportServiceTest {
     @Test
     @DisplayName("导出文件能被读回，行数与筛选结果一致")
     void exportWritesEveryRow() {
-        when(ticketService.listForExport(any(), any(), anyInt()))
+        when(ticketService.listForExport(any(), any()))
                 .thenReturn(List.of(summary(1L, "WO-0001", "打印机"), summary(2L, "WO-0002", "VPN")));
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new TicketExportService(ticketService).export(employee, emptyQuery(), out);
+        new TicketExportService(ticketService).export(employee, emptyFilter(), out);
 
         List<Map<Integer, String>> rows = EasyExcel.read(new ByteArrayInputStream(out.toByteArray()))
                 .sheet().doReadSync();
@@ -56,10 +55,10 @@ class TicketExportServiceTest {
     @Test
     @DisplayName("空结果也生成合法工作簿，不抛异常")
     void exportHandlesEmptyResult() {
-        when(ticketService.listForExport(any(), any(), anyInt())).thenReturn(List.of());
+        when(ticketService.listForExport(any(), any())).thenReturn(List.of());
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new TicketExportService(ticketService).export(employee, emptyQuery(), out);
+        new TicketExportService(ticketService).export(employee, emptyFilter(), out);
 
         assertThat(out.size()).isGreaterThan(0);
         List<Map<Integer, String>> rows = EasyExcel.read(new ByteArrayInputStream(out.toByteArray()))
@@ -67,7 +66,7 @@ class TicketExportServiceTest {
         assertThat(rows).isEmpty();
     }
 
-    private TicketQuery emptyQuery() {
-        return TicketQuery.of(1, 10, null, null, null, null, null, null, null, null, null, null);
+    private TicketFilter emptyFilter() {
+        return new TicketFilter();
     }
 }
