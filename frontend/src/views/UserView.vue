@@ -63,26 +63,41 @@ onMounted(load)
     </div>
 
     <div class="card">
-      <el-table v-loading="loading" :data="rows" stripe>
-        <el-table-column prop="id" label="#" width="70" />
-        <el-table-column prop="username" label="用户名" width="160" />
-        <el-table-column prop="displayName" label="姓名" width="140" />
-        <el-table-column label="角色" width="110">
-          <template #default="{ row }">
-            <el-tag effect="plain">{{ roleLabel[row.role] || row.role }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">{{ row.enabled ? '启用' : '停用' }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="90">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="open(row)">编辑</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+      <div class="only-desktop">
+        <el-table v-loading="loading" :data="rows" stripe>
+          <el-table-column prop="id" label="#" width="70" />
+          <el-table-column prop="username" label="用户名" width="160" />
+          <el-table-column prop="displayName" label="姓名" width="140" />
+          <el-table-column label="角色" width="110">
+            <template #default="{ row }">
+              <el-tag effect="plain">{{ roleLabel[row.role] || row.role }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <el-tag :type="row.enabled ? 'success' : 'info'" effect="plain">{{ row.enabled ? '启用' : '停用' }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="90">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="open(row)">编辑</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <div v-loading="loading" class="only-mobile entity-list">
+        <button v-for="row in rows" :key="row.id" type="button" class="entity-card" @click="open(row)">
+          <span class="entity-head">
+            <span>{{ row.displayName }}</span>
+            <el-tag effect="plain" size="small">{{ roleLabel[row.role] || row.role }}</el-tag>
+          </span>
+          <span class="entity-meta">
+            {{ row.username }} · {{ row.enabled ? '启用' : '停用' }}
+          </span>
+        </button>
+        <p v-if="!loading && !rows.length" class="muted" style="text-align: center; margin: 24px 0">还没有用户</p>
+      </div>
     </div>
 
     <el-dialog v-model="dialog.visible" :title="dialog.editing ? '编辑用户' : '新建用户'" width="460px">
@@ -114,3 +129,16 @@ onMounted(load)
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 768px) {
+  .toolbar {
+    display: block;
+  }
+
+  .toolbar .el-button {
+    width: 100%;
+    margin: 0;
+  }
+}
+</style>

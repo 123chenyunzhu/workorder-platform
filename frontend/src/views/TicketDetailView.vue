@@ -5,10 +5,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { assignTicket, commentTicket, getTicket, transitionTicket } from '../api/tickets'
 import { listUsers } from '../api/users'
 import { useAuthStore } from '../stores/auth'
+import { useNarrow } from '../composables/useNarrow'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+// 桌面三列、手机一列；这是 el-descriptions 的列数参数，CSS 改不了
+const narrow = useNarrow()
 
 const detail = ref(null)
 const loading = ref(false)
@@ -156,7 +159,7 @@ onMounted(load)
           </div>
         </div>
 
-        <el-descriptions :column="3" border size="small" style="margin-top: 14px">
+        <el-descriptions :column="narrow ? 1 : 3" border size="small" style="margin-top: 14px">
           <el-descriptions-item label="客户">{{ summary.customerName }}</el-descriptions-item>
           <el-descriptions-item label="报单人">{{ summary.requesterName }}</el-descriptions-item>
           <el-descriptions-item label="处理人">{{ summary.assigneeName || '未指派' }}</el-descriptions-item>
@@ -287,5 +290,48 @@ h2 {
   margin-top: 4px;
   color: #64748b;
   white-space: pre-wrap;
+}
+
+@media (max-width: 768px) {
+  h2 {
+    font-size: 1.3rem;
+    line-height: 1.35;
+  }
+
+  .head {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .tags {
+    flex-wrap: wrap;
+  }
+
+  .block {
+    margin-top: 20px;
+  }
+
+  .block-title {
+    font-size: 1rem;
+  }
+
+  /* 手机上动作用整行按钮，指哪打哪，不用瞄准 */
+  .detail-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .detail-actions .el-button {
+    width: 100%;
+    margin: 0;
+    min-height: 44px;
+  }
+
+  .activity {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
 }
 </style>

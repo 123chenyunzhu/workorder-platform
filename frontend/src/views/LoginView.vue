@@ -136,4 +136,27 @@ h1 {
   border-top: 1px dashed #e2e8f0;
   padding-top: 16px;
 }
+
+@media (max-width: 768px) {
+  .login-page {
+    padding: 16px;
+    align-items: center;
+  }
+
+  .login-card {
+    width: 100%;
+    min-width: 0;
+    padding: 24px 20px;
+    border-radius: 14px;
+  }
+
+  .demo :deep(.el-space) {
+    width: 100%;
+    row-gap: 8px;
+  }
+
+  .demo :deep(.el-space__item) {
+    margin-bottom: 4px;
+  }
+}
 </style>
