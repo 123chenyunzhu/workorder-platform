@@ -325,12 +325,14 @@ workorder-platform/
 - **导出与列表共用 `TicketFilter`**：所见即所导，不会出现"筛了却导出全量"的经典 bug；超过 5000 行直接拒绝而不是截断。
 - **`PageResult` 与 MyBatis-Plus `IPage` 解耦**：对外契约不随 ORM 变化。
 - **响应体带 `traceId`**：前端弹错时让用户报 traceId，后端按 `%X{traceId}` 直接定位日志。
+- **Element Plus 按需注册**：只注册模板里用到的 31 个组件与 3 个图标，样式也只引 `theme-chalk/base.css` + 对应 `el-*.css`。首包 JS 1.29 MB → 701 KB，CSS 365 KB → 178 KB。代价是新增组件要同时补 `main.js` 里的组件清单和样式清单。
 
 ## 12. 已知限制
 
 - 未做附件上传、SLA 计时钟、邮件通知、审批流（`GLOSSARY.md` 的「明确不做」里已列出）。
 - 免费托管实例会冷启动，首屏可能等待 30 秒左右。
-- 前端未做路由级代码分割，首包偏大（后续可按页面 `import()` 拆包）。
+- 前端路由已按页面 `import()` 分割，剩余 701 KB 主要是 Vue/Element Plus/Router 运行时，单页应用难再显著压缩。
+- 未做窄屏适配：≤768px 时侧边栏与工具栏仍按桌面宽度排布，表格需要横向滚动。
 
 ## 13. 面试速答
 
