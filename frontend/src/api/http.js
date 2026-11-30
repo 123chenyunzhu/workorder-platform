@@ -2,7 +2,8 @@ import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import router from '../router'
 
-const http = axios.create({ baseURL: '/api', timeout: 20000 })
+// 本地开发走 vite 代理（/api），独立部署时用 VITE_API_BASE 指向后端完整地址
+const http = axios.create({ baseURL: import.meta.env.VITE_API_BASE || '/api', timeout: 20000 })
 
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem('wo_token')

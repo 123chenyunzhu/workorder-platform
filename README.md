@@ -1,0 +1,278 @@
+# 工单与客户管理后台（Workorder Platform）
+
+一个可以直接演示的**企业级后台系统**：员工提单、客服接单、管理员调度，工单在一条受控的状态机里流转，
+全流程有权限校验、乐观锁保护、时间线留痕，并支持按条件导出 Excel。
+
+后端 Spring Boot 3 + MyBatis-Plus + MySQL + Flyway，前端 Vue 3 + Element Plus，
+Docker Compose 一条命令起全套，GitHub Actions 跑 69 个自动化测试。
+
+[![CI](https://github.com/123chenyunzhu/workorder-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/123chenyunzhu/workorder-platform/actions/workflows/ci.yml)
+
+---
+
+## 1. 在线体验
+
+| 入口 | 地址 |
+|---|---|
+| 前端 | _部署完成后填写_ |
+| 后端 API 文档（Swagger UI） | _部署完成后填写_ `/swagger-ui.html` |
+
+演示账号（Flyway 种子数据）：
+
+| 账号 | 密码 | 角色 | 能做什么 |
+|---|---|---|---|
+| `admin` | `Admin@123` | ADMIN | 全部权限：指派、终止、重开、用户与客户管理 |
+| `agent1` | `Agent@123` | AGENT | 接单、给结论、处理自己名下的工单 |
+| `agent2` | `Agent@123` | AGENT | 同上，用于演示转派与队列 |
+| `employee1` | `Emp@123` | EMPLOYEE | 提单、撤销未受理的单、验收或驳回结论 |
+| `employee2` | `Emp@123` | EMPLOYEE | 同上 |
+
+免费实例首次访问约 30 秒冷启动，属正常现象。
+
+---
+
+## 2. 九项硬需求与落点
+
+| # | 需求 | 实现位置 | 怎么验证 |
+|---|---|---|---|
+| 1 | JWT 鉴权与角色权限 | `auth/`：`AuthService` 签发 HS256 token，`JwtAuthenticationFilter` 解析并写入 `SecurityContext`，`SecurityConfig` 定义 URL 级规则，`@PreAuthorize` 做方法级校验 | 不带 token 请求任意 `/api/**` → 401；EMPLOYEE 调 `/api/users` → 403 |
+| 2 | 分页 + 多条件查询 | `ticket/TicketQuery`：状态、优先级、分类、客户、处理人、关键词、创建时间区间 + 排序白名单；MyBatis-Plus `Page` 分页 | `GET /api/tickets?status=IN_PROGRESS&page=1&size=10`；非法 `sortBy` → 400 |
+| 3 | 工单状态流转 | `ticket/TicketTransition`：7 条转移边 + 角色守卫 + 前置条件（如 RESOLVE 必须带结论），配 `version` 乐观锁与 `ticket_activity` 时间线 | 详见第 5 节状态机；非法跳转 → 409 / 403 |
+| 4 | 统一返回体与全局异常 | `common/ApiResponse`（`code/message/data/traceId`）、`ErrorCode` 枚举、`GlobalExceptionHandler`（`@RestControllerAdvice`）、`TraceIdFilter` 注入 traceId | 任意错误响应结构一致，`traceId` 可用于串联日志 |
+| 5 | 参数校验 | Bean Validation + `Create/Update` 分组 + 自定义 `@EnumValue` 枚举校验器 | 传 `{"title":""}` → 400，响应带字段级错误 |
+| 6 | Excel 导出 | `ticket/export/TicketExportService`：与列表复用同一 `TicketQuery`，EasyExcel 流式写出，上限 5 万行 | 筛选后导出，行数与筛选结果一致 |
+| 7 | Docker Compose 一键起 | `infra/docker-compose.yml`：MySQL 8.4 + 后端 + Nginx 前端，含健康检查与启动顺序，Flyway 自动建表灌种子 | 新机器 `docker compose up -d` 即可登录 |
+| 8 | 可访问的部署地址 | 后端容器部署到 Render，数据库用托管 MySQL，前端静态托管（见第 8 节） | 打开地址登录 → 建单 → 流转 → 导出 |
+| 9 | 自动化测试与 CI | 69 个测试（含 12 个 MockMvc），GitHub Actions `./mvnw -B verify` + `docker compose config` + `docker build` | 见 Actions 徽章；本地 `cd backend && ./mvnw verify` |
+
+---
+
+## 3. 技术栈
+
+**后端**：JDK 21 · Spring Boot 3.5 · Spring Security · MyBatis-Plus 3.5（分页插件 + 乐观锁 + 逻辑删除）·
+MySQL 8.4 · Flyway（版本化迁移）· jjwt 0.13 · EasyExcel 4 · springdoc-openapi · JUnit 5 + Mockito + MockMvc
+
+**前端**：Vue 3.5 · Vite 5 · Element Plus 2.8 · Pinia · Vue Router 4 · axios（统一拦截器处理 401/403/400/409）
+
+**工程**：Maven Wrapper · 多阶段 Docker 构建（非 root 运行）· Nginx · GitHub Actions
+
+---
+
+## 4. 架构
+
+```
+┌──────────────────────────── 浏览器 ────────────────────────────┐
+│  Vue3 + Element Plus（Pinia 存 token/用户，axios 统一错误处理） │
+└───────────────────────────┬────────────────────────────────────┘
+                            │  /api/**  Authorization: Bearer <JWT>
+┌───────────────────────────▼────────────────────────────────────┐
+│ Spring Boot                                                      │
+│                                                                  │
+│  TraceIdFilter → JwtAuthenticationFilter → Controller            │
+│                                    │                             │
+│        ┌───────────────────────────┼──────────────────┐          │
+│        │ auth                      │ ticket           │ customer │
+│        │ 「这个人是谁」            │ 「这张单能怎么动」│ 主数据   │
+│        │ 登录/签发/解析/角色       │ 状态机·权限·乐观锁│ CRUD     │
+│        └───────────────────────────┴──────────────────┘          │
+│                     common：ApiResponse / ErrorCode / 全局异常    │
+└───────────────────────────┬────────────────────────────────────┘
+                            │ MyBatis-Plus
+┌───────────────────────────▼────────────────────────────────────┐
+│ MySQL 8.4（Flyway 管理 DDL 与种子数据）                          │
+│ sys_user · customer · ticket · ticket_activity                   │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+模块按**业务域**切，不按 `controller/service/mapper` 横扫：
+
+- `ticket` 是深模块：对外只暴露 `TicketService` + 查询/导出入口，状态机、角色守卫、乐观锁、时间线全部藏在模块内部。
+  新增一条流转 = 在 `TicketTransition` 加一行枚举 + 一组测试，service 不改。
+- `auth` 只回答「这个人是谁」，不回答「他能不能做这件事」——授权判断归属各自领域（工单转移表、controller 上的 `@PreAuthorize`）。
+- `common` 收敛跨域横切关注点：统一返回体、错误码、全局异常、traceId、自定义校验注解。
+
+设计记录见 [`docs/adr/0001-explicit-ticket-transition-table.md`](docs/adr/0001-explicit-ticket-transition-table.md)，
+术语表见 [`GLOSSARY.md`](GLOSSARY.md)。
+
+---
+
+## 5. 状态机
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: 员工提交
+    PENDING --> IN_PROGRESS: CLAIM（AGENT/ADMIN 接单或指派）
+    PENDING --> CANCELLED: CANCEL_PENDING（报单人/ADMIN）
+    IN_PROGRESS --> RESOLVED: RESOLVE（AGENT/ADMIN，必须写结论）
+    IN_PROGRESS --> CANCELLED: CANCEL_IN_PROGRESS（仅 ADMIN）
+    RESOLVED --> CLOSED: CONFIRM（报单人/ADMIN 验收）
+    RESOLVED --> IN_PROGRESS: REJECT（报单人驳回结论）
+    CLOSED --> IN_PROGRESS: REOPEN（仅 ADMIN）
+    CANCELLED --> [*]
+    CLOSED --> [*]
+```
+
+| 动作 | 起点 → 终点 | 允许角色 | 前置条件 |
+|---|---|---|---|
+| `CLAIM` | PENDING → IN_PROGRESS | AGENT / ADMIN | 未指派人时需带 assigneeId |
+| `CANCEL_PENDING` | PENDING → CANCELLED | EMPLOYEE / ADMIN | 仅报单人本人（ADMIN 除外） |
+| `RESOLVE` | IN_PROGRESS → RESOLVED | AGENT / ADMIN | 必须提交 resolution 文本 |
+| `CANCEL_IN_PROGRESS` | IN_PROGRESS → CANCELLED | ADMIN | — |
+| `CONFIRM` | RESOLVED → CLOSED | EMPLOYEE / ADMIN | 仅报单人本人（ADMIN 除外） |
+| `REJECT` | RESOLVED → IN_PROGRESS | EMPLOYEE / ADMIN | 必须提交驳回说明 |
+| `REOPEN` | CLOSED → IN_PROGRESS | ADMIN | — |
+
+> 转移表 `TicketTransition.between(from, to)` 是唯一事实来源；service 不写 `if (status == ... && role == ...)`。
+> 详情接口返回 `allowedActions`，前端据此渲染按钮，前后端权限口径一致。
+
+并发安全：`ticket` 表带 `version` 列，更新走 MyBatis-Plus 乐观锁插件。两人同时推进同一张单，后者收到 409
+「数据已被修改，请刷新」，不会出现状态覆盖。
+
+---
+
+## 6. 接口一览
+
+统一返回体：
+
+```json
+{ "code": 0, "message": "OK", "data": { }, "traceId": "8f3c1d2e" }
+```
+
+| 方法 | 路径 | 说明 | 权限 |
+|---|---|---|---|
+| POST | `/api/auth/login` | 登录，返回 JWT + 用户信息 | 匿名 |
+| GET | `/api/auth/me` | 当前登录人 | 已登录 |
+| GET | `/api/tickets` | 分页条件查询（status/priority/category/customerId/assigneeId/keyword/createdFrom/createdTo/sortBy/sortDir） | 已登录（EMPLOYEE 仅见自己提的单） |
+| GET | `/api/tickets/{id}` | 详情：字段 + 时间线 + allowedActions | 已登录 |
+| POST | `/api/tickets` | 提交工单 | 已登录 |
+| POST | `/api/tickets/{id}/assign` | 指派 / 认领 | AGENT / ADMIN |
+| POST | `/api/tickets/{id}/transitions` | 状态流转（action + 备注） | 按转移表 |
+| POST | `/api/tickets/{id}/comments` | 追加评论（写入时间线） | 已登录 |
+| GET | `/api/tickets/export` | 按同一组筛选条件导出 Excel | AGENT / ADMIN |
+| GET/POST/PUT | `/api/customers`、`/api/customers/{id}` | 客户主数据（软删除，不物理删） | 查询已登录，写 ADMIN |
+| GET/POST/PUT | `/api/users`、`/api/users/{id}` | 用户管理 | ADMIN |
+| GET | `/actuator/health` | 健康检查（compose / 平台探针） | 匿名 |
+| GET | `/swagger-ui.html` | 在线接口文档 | 匿名 |
+
+错误码约定：`400` 参数/业务校验失败（带 `data` 字段级错误）、`401` 未认证、`403` 无权限、
+`404` 资源不存在、`409` 状态冲突或并发冲突、`500` 未预期异常（只回 traceId，不泄漏堆栈）。
+
+---
+
+## 7. 本地运行
+
+### 方式一：Docker Compose（推荐，一条命令起库 + 后端 + 前端）
+
+```bash
+cd infra
+cp .env.example .env          # 按需改密码 / JWT 密钥
+docker compose up -d --build
+```
+
+- 前端 http://localhost:8081
+- 后端 http://localhost:8080 ，Swagger http://localhost:8080/swagger-ui.html
+- MySQL 暴露在 3306，首次启动 Flyway 自动建表并灌入演示数据
+
+### 方式二：本地开发（IDE + 本机 MySQL）
+
+```bash
+# 1. 建库
+mysql -uroot -p -e "CREATE DATABASE workorder DEFAULT CHARSET utf8mb4;"
+mysql -uroot -p -e "CREATE USER 'workorder'@'%' IDENTIFIED BY 'workorder'; GRANT ALL ON workorder.* TO 'workorder'@'%';"
+
+# 2. 起后端（Flyway 自动迁移）
+cd backend && ./mvnw spring-boot:run
+
+# 3. 起前端
+cd frontend && npm install && npm run dev   # http://localhost:5173，/api 代理到 8080
+```
+
+主要环境变量（都有本地默认值，生产必须覆盖 `JWT_SECRET`）：
+
+| 变量 | 说明 | 默认 |
+|---|---|---|
+| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | 数据源 | `jdbc:mysql://localhost:3306/workorder` / `workorder` / `workorder` |
+| `JWT_SECRET` | HS256 密钥，≥32 字节 | 本地开发用占位值 |
+| `JWT_TTL` | token 有效期（ISO-8601） | `PT8H` |
+| `CORS_ALLOWED_ORIGINS` | 允许的前端源，逗号分隔 | `http://localhost:5173,http://localhost:4173` |
+| `DB_POOL_SIZE` | HikariCP 最大连接数 | `10`（免费实例建议 `3`） |
+
+---
+
+## 8. 部署
+
+目标形态：**后端容器 + 托管 MySQL + 前端静态站点**，零服务器运维。
+
+1. 数据库：托管 MySQL 8（Aiven / TiDB Cloud Serverless 免费档），拿到 `host/port/user/password`。
+2. 后端：`backend/Dockerfile` 多阶段构建（temurin 21 → jre，非 root 运行），平台注入
+   `DB_URL / DB_USERNAME / DB_PASSWORD / JWT_SECRET / CORS_ALLOWED_ORIGINS`，健康检查走 `/actuator/health`。
+3. 前端：`npm run build` 产物上传静态托管；构建时用 `VITE_API_BASE` 指向后端 `/api`，
+   前端 history 路由需要 SPA fallback（Nginx 用 `try_files ... /index.html`）。
+4. 备选（更贴近真实交付）：任意 VPS 上 `docker compose up -d` + Caddy/Nginx 反代自动 HTTPS，不改一行代码。
+
+---
+
+## 9. 测试
+
+```bash
+cd backend && ./mvnw verify
+```
+
+当前 **69 个测试全绿**（`Tests run: 69, Failures: 0, Errors: 0`）：
+
+| 测试类 | 数量 | 覆盖 |
+|---|---|---|
+| `TicketTransitionTest` | 27 | 7 条合法边、非法边、角色守卫、终态判定 |
+| `TicketServiceTest` | 10 | 提交、指派、结论必填、驳回、关闭、重开、乐观锁冲突、时间线 |
+| `TicketQueryTest` | 5 | 参数归一化、非法枚举转 400、排序白名单、分页边界 |
+| `JwtServiceTest` | 4 | 签发解析、过期、篡改、角色声明 |
+| `JwtAuthenticationFilterTest` | 3 | 带 token / 无 token / 非法 token |
+| `CustomerServiceTest` | 4 | 创建、更新、软删除、名称唯一 |
+| `TicketExcelRowTest` | 2 | 字段映射、枚举中文化 |
+| `TicketExportServiceTest` | 2 | EasyExcel 写出后回读校验行数与单元格 |
+| `TicketControllerTest` | 9 | MockMvc：登录态、分页、详情 404、创建 400、流转 403/409、导出 Content-Type |
+| `AuthControllerTest` | 3 | MockMvc：登录成功、密码错误、`/me` |
+
+CI（`.github/workflows/ci.yml`）：`backend` job 跑 `./mvnw -B verify` 并上传 surefire 报告；
+`docker` job 校验 `docker compose config` 并真实构建后端镜像。
+
+---
+
+## 10. 目录结构
+
+```
+workorder-platform/
+├── backend/
+│   ├── src/main/java/com/workorder/
+│   │   ├── common/      # ApiResponse、ErrorCode、全局异常、traceId、@EnumValue 校验
+│   │   ├── auth/        # 用户、角色、JWT、SecurityConfig、/auth 与 /users 接口
+│   │   ├── customer/    # 客户主数据
+│   │   ├── ticket/      # 工单聚合：状态机、时间线、查询、导出
+│   │   └── infra/       # MyBatis-Plus 配置、Clock Bean
+│   ├── src/main/resources/
+│   │   ├── application.yml
+│   │   └── db/migration/ # V1__schema.sql、V2__seed.sql
+│   ├── src/test/java/    # 69 个测试
+│   └── Dockerfile
+├── frontend/            # Vue3 + Vite（登录/工单列表/工单详情/客户/用户）
+├── infra/docker-compose.yml
+├── docs/adr/            # 架构决策记录
+├── GLOSSARY.md          # 领域术语
+└── PLAN.md              # 排期、验收标准与风险
+```
+
+---
+
+## 11. 一些实现取舍
+
+- **状态机用显式转移表**，而不是在 service 里堆 `if/else`：新增流转只改枚举，测试参数化覆盖，前端按钮由后端 `allowedActions` 驱动。
+- **工单号 `WO-yyyyMMdd-0001` 用插入后回填**：先拿自增 id 再拼单号，回填走不带 version 条件的 `LambdaUpdate`，避免打乱乐观锁版本。
+- **导出与列表共用 `TicketQuery`**：所见即所导，不会出现"筛了却导出全量"的经典 bug。
+- **`PageResult` 与 MyBatis-Plus `IPage` 解耦**：对外契约不随 ORM 变化。
+- **响应体带 `traceId`**：前端弹错时让用户报 traceId，后端按 `%X{traceId}` 直接定位日志。
+
+## 12. 已知限制
+
+- 未做附件上传、SLA 计时钟、邮件通知、审批流（`GLOSSARY.md` 的「明确不做」里已列出）。
+- 免费托管实例会冷启动，首屏可能等待 30 秒左右。
+- 前端未做路由级代码分割，首包偏大（后续可按页面 `import()` 拆包）。
