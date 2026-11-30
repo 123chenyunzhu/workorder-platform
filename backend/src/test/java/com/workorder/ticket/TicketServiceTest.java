@@ -67,8 +67,9 @@ class TicketServiceTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-11-29T10:00:00Z"), ZoneOffset.UTC);
+        TicketAccessPolicy policy = new TicketAccessPolicy();
         service = new TicketService(ticketMapper, activityMapper, customerService, userService,
-                new TicketAccessPolicy(), clock);
+                policy, new TicketPresenter(userService, customerService, policy), clock);
     }
 
     private Ticket ticket(Long id, TicketStatus status, Long requesterId, Long assigneeId) {

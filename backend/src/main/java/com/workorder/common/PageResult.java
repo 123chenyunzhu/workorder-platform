@@ -18,4 +18,11 @@ public record PageResult<T>(long total, long page, long size, List<T> records) {
         return new PageResult<>(page.getTotal(), page.getCurrent(), page.getSize(),
                 page.getRecords().stream().map(mapper).toList());
     }
+
+    /**
+     * 记录已经整页映射好时用：批量取名必须一次拿到整页，逐条 map 会变成 N 次查询。
+     */
+    public static <T> PageResult<T> of(IPage<?> page, List<T> records) {
+        return new PageResult<>(page.getTotal(), page.getCurrent(), page.getSize(), records);
+    }
 }

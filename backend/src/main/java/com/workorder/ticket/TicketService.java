@@ -11,7 +11,6 @@ import com.workorder.common.ErrorCode;
 import com.workorder.common.PageResult;
 import com.workorder.customer.Customer;
 import com.workorder.customer.CustomerService;
-import com.workorder.ticket.dto.ActivityView;
 import com.workorder.ticket.dto.AssignRequest;
 import com.workorder.ticket.dto.CreateTicketRequest;
 import com.workorder.ticket.dto.TicketDetail;
@@ -24,10 +23,7 @@ import org.springframework.util.StringUtils;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 
 /**
  * 工单上下文的唯一入口。状态机、权限守卫、乐观锁、时间线都关在这里，
@@ -43,6 +39,7 @@ public class TicketService {
     private final CustomerService customerService;
     private final UserService userService;
     private final TicketAccessPolicy accessPolicy;
+    private final TicketPresenter presenter;
     private final Clock clock;
 
     public TicketService(TicketMapper ticketMapper,
@@ -50,12 +47,14 @@ public class TicketService {
                          CustomerService customerService,
                          UserService userService,
                          TicketAccessPolicy accessPolicy,
+                         TicketPresenter presenter,
                          Clock clock) {
         this.ticketMapper = ticketMapper;
         this.activityMapper = activityMapper;
         this.customerService = customerService;
         this.userService = userService;
         this.accessPolicy = accessPolicy;
+        this.presenter = presenter;
         this.clock = clock;
     }
 
@@ -92,7 +91,7 @@ public class TicketService {
     public PageResult<TicketSummary> page(AuthUser actor, TicketFilter filter) {
         Long scope = accessPolicy.visibilityScope(actor);
         Page<Ticket> result = ticketMapper.selectPage(filter.toPage(), filter.toWrapper(scope));
-        return PageResult.of(result, summaryMapper(result.getRecords()));
+        return PageResult.of(result, presenter.summaries(result.getRecords()));
     }
 
     /**
@@ -110,7 +109,7 @@ public class TicketService {
                             .formatted(total, TicketFilter.MAX_EXPORT_ROWS));
         }
         List<Ticket> tickets = ticketMapper.selectPage(filter.toExportPage(), wrapper).getRecords();
-        return tickets.stream().map(summaryMapper(tickets)).toList();
+        return presenter.summaries(tickets);
     }
 
     @Transactional(readOnly = true)
@@ -120,25 +119,7 @@ public class TicketService {
                 Wrappers.<TicketActivity>lambdaQuery()
                         .eq(TicketActivity::getTicketId, id)
                         .orderByAsc(TicketActivity::getId));
-
-        Set<Long> userIds = new HashSet<>();
-        userIds.add(ticket.getRequesterId());
-        if (ticket.getAssigneeId() != null) {
-            userIds.add(ticket.getAssigneeId());
-        }
-        activities.forEach(a -> userIds.add(a.getOperatorId()));
-        Map<Long, String> users = userService.displayNames(userIds);
-        String customerName = customerService.names(List.of(ticket.getCustomerId())).get(ticket.getCustomerId());
-
-        List<ActivityView> activityViews = activities.stream()
-                .map(a -> ActivityView.of(a, nameOf(users, a.getOperatorId())))
-                .toList();
-
-        TicketSummary summary = TicketSummary.of(ticket, customerName,
-                nameOf(users, ticket.getRequesterId()), nameOf(users, ticket.getAssigneeId()));
-
-        return new TicketDetail(summary, ticket.getDescription(), ticket.getResolution(),
-                ticket.getVersion(), activityViews, allowedActions(actor, ticket));
+        return presenter.detail(actor, ticket, activities);
     }
 
     /**
@@ -263,34 +244,6 @@ public class TicketService {
         activity.setNote(note);
         activity.setCreatedAt(LocalDateTime.now(clock));
         activityMapper.insert(activity);
-    }
-
-    private List<String> allowedActions(AuthUser actor, Ticket ticket) {
-        return accessPolicy.allowedTargets(actor, ticket).stream()
-                .map(Enum::name)
-                .toList();
-    }
-
-    private static String nameOf(Map<Long, String> names, Long id) {
-        return id == null ? null : names.get(id);
-    }
-
-    private java.util.function.Function<Ticket, TicketSummary> summaryMapper(List<Ticket> tickets) {
-        Set<Long> customerIds = new HashSet<>();
-        Set<Long> userIds = new HashSet<>();
-        for (Ticket ticket : tickets) {
-            customerIds.add(ticket.getCustomerId());
-            userIds.add(ticket.getRequesterId());
-            if (ticket.getAssigneeId() != null) {
-                userIds.add(ticket.getAssigneeId());
-            }
-        }
-        Map<Long, String> customers = customerService.names(customerIds);
-        Map<Long, String> users = userService.displayNames(userIds);
-        return ticket -> TicketSummary.of(ticket,
-                customers.get(ticket.getCustomerId()),
-                nameOf(users, ticket.getRequesterId()),
-                nameOf(users, ticket.getAssigneeId()));
     }
 }
 
