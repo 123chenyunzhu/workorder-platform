@@ -32,3 +32,6 @@ logs/
 
 # Test / coverage
 coverage/
+
+# Vite 临时文件
+*.timestamp-*.mjs
