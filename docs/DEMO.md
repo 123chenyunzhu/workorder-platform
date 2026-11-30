@@ -2,6 +2,7 @@
 
 > 目的：让面试官在 3 分钟内看到「权限、状态机、并发、导出」四件事，而不是把九个功能挨个点一遍。
 > 演示账号见 README：`admin` / `agent1` / `employee1`。
+> 线上地址：<https://workorder-platform-production.up.railway.app>（免费实例，空闲后第一次打开要等十几秒建连，建议面试前先点开预热）。
 
 ## 0. 开场（15 秒，不点鼠标）
 
