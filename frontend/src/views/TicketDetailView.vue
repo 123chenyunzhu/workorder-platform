@@ -36,6 +36,14 @@ const statusTagType = {
   CANCELLED: 'danger'
 }
 
+const statusText = {
+  PENDING: '待受理',
+  IN_PROGRESS: '处理中',
+  RESOLVED: '待确认',
+  CLOSED: '已关闭',
+  CANCELLED: '已取消'
+}
+
 const load = async () => {
   loading.value = true
   try {
@@ -192,7 +200,7 @@ onMounted(load)
             <div class="activity">
               <strong>{{ activity.typeLabel }}</strong>
               <span v-if="activity.fromStatus && activity.toStatus && activity.fromStatus !== activity.toStatus" class="muted">
-                {{ activity.fromStatus }} → {{ activity.toStatus }}
+                {{ statusText[activity.fromStatus] || activity.fromStatus }} → {{ statusText[activity.toStatus] || activity.toStatus }}
               </span>
               <span class="muted">· {{ activity.operatorName }}</span>
             </div>

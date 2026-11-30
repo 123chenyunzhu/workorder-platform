@@ -29,6 +29,20 @@ Docker Compose 一条命令起全套，GitHub Actions 跑 69 个自动化测试�
 
 免费实例首次访问约 30 秒冷启动，属正常现象。
 
+## 1.1 界面
+
+登录页（一键填入演示账号）：
+
+![登录](docs/screenshots/01-login.png)
+
+工单列表：条件筛选、分页、导出、新建，全部在一屏内完成。
+
+![工单列表](docs/screenshots/02-ticket-list.png)
+
+工单详情：字段、处理结论、完整时间线，动作按钮由后端 `allowedActions` 驱动（不同角色看到不同按钮）。
+
+![工单详情](docs/screenshots/03-ticket-detail.png)
+
 ---
 
 ## 2. 九项硬需求与落点
@@ -135,7 +149,7 @@ stateDiagram-v2
 统一返回体：
 
 ```json
-{ "code": 0, "message": "OK", "data": { }, "traceId": "8f3c1d2e" }
+{ "code": 0, "message": "ok", "data": { }, "traceId": "8f3c1d2e" }
 ```
 
 | 方法 | 路径 | 说明 | 权限 |
@@ -146,7 +160,7 @@ stateDiagram-v2
 | GET | `/api/tickets/{id}` | 详情：字段 + 时间线 + allowedActions | 已登录 |
 | POST | `/api/tickets` | 提交工单 | 已登录 |
 | POST | `/api/tickets/{id}/assign` | 指派 / 认领 | AGENT / ADMIN |
-| POST | `/api/tickets/{id}/transitions` | 状态流转（action + 备注） | 按转移表 |
+| POST | `/api/tickets/{id}/transitions` | 状态流转（`targetStatus` + `resolution` / `note`） | 按转移表 |
 | POST | `/api/tickets/{id}/comments` | 追加评论（写入时间线） | 已登录 |
 | GET | `/api/tickets/export` | 按同一组筛选条件导出 Excel | AGENT / ADMIN |
 | GET/POST/PUT | `/api/customers`、`/api/customers/{id}` | 客户主数据（软删除，不物理删） | 查询已登录，写 ADMIN |
@@ -235,6 +249,17 @@ cd backend && ./mvnw verify
 
 CI（`.github/workflows/ci.yml`）：`backend` job 跑 `./mvnw -B verify` 并上传 surefire 报告；
 `docker` job 校验 `docker compose config` 并真实构建后端镜像。
+
+除单元/切片测试外，本地已按真实链路做过一次端到端冒烟（JDK 21 + MySQL 协议数据库，Flyway 自动建表灌种子）：
+
+| 场景 | 结果 |
+|---|---|
+| 员工建单 → 处理人接单 → 提交结论 → 报单人验收 | `PENDING → IN_PROGRESS → RESOLVED → CLOSED`，时间线 4 条记录 |
+| 无 token 访问 `/api/tickets` | `401` |
+| 员工访问 `/api/users` | `403` |
+| 已关闭工单再次流转 | `409` |
+| 空标题 + 非法枚举建单 | `400`（带字段级错误） |
+| 按 `status=PENDING` 导出 | `200`，`application/vnd.openxmlformats…`，xlsx 4 KB |
 
 ---
 

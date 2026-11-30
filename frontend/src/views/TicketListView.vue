@@ -195,7 +195,7 @@ onMounted(async () => {
 
     <div class="card">
       <el-table v-loading="loading" :data="rows" stripe @row-click="openDetail" style="cursor: pointer">
-        <el-table-column prop="ticketNo" label="单号" width="160" />
+        <el-table-column prop="ticketNo" label="单号" width="180" class-name="nowrap" />
         <el-table-column prop="title" label="标题" min-width="220" show-overflow-tooltip />
         <el-table-column label="状态" width="100">
           <template #default="{ row }">
