@@ -24,7 +24,6 @@ import org.springframework.util.StringUtils;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,17 +42,20 @@ public class TicketService {
     private final TicketActivityMapper activityMapper;
     private final CustomerService customerService;
     private final UserService userService;
+    private final TicketAccessPolicy accessPolicy;
     private final Clock clock;
 
     public TicketService(TicketMapper ticketMapper,
                          TicketActivityMapper activityMapper,
                          CustomerService customerService,
                          UserService userService,
+                         TicketAccessPolicy accessPolicy,
                          Clock clock) {
         this.ticketMapper = ticketMapper;
         this.activityMapper = activityMapper;
         this.customerService = customerService;
         this.userService = userService;
+        this.accessPolicy = accessPolicy;
         this.clock = clock;
     }
 
@@ -88,7 +90,7 @@ public class TicketService {
 
     @Transactional(readOnly = true)
     public PageResult<TicketSummary> page(AuthUser actor, TicketFilter filter) {
-        Long scope = actor.role() == Role.EMPLOYEE ? actor.id() : null;
+        Long scope = accessPolicy.visibilityScope(actor);
         Page<Ticket> result = ticketMapper.selectPage(filter.toPage(), filter.toWrapper(scope));
         return PageResult.of(result, summaryMapper(result.getRecords()));
     }
@@ -99,7 +101,7 @@ public class TicketService {
      */
     @Transactional(readOnly = true)
     public List<TicketSummary> listForExport(AuthUser actor, TicketFilter filter) {
-        Long scope = actor.role() == Role.EMPLOYEE ? actor.id() : null;
+        Long scope = accessPolicy.visibilityScope(actor);
         LambdaQueryWrapper<Ticket> wrapper = filter.toWrapper(scope);
         long total = ticketMapper.selectCount(wrapper);
         if (total > TicketFilter.MAX_EXPORT_ROWS) {
@@ -145,13 +147,8 @@ public class TicketService {
     @Transactional
     public TicketDetail assign(AuthUser actor, Long id, AssignRequest request) {
         Ticket ticket = requireVisible(actor, id);
-        if (actor.role() == Role.EMPLOYEE) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "报单人不能指派工单");
-        }
         Long targetId = request.assigneeId() == null ? actor.id() : request.assigneeId();
-        if (actor.role() == Role.AGENT && !targetId.equals(actor.id())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "处理人只能认领给自己");
-        }
+        accessPolicy.requireAssignable(actor, targetId);
         var assignee = userService.requireAssignable(targetId);
 
         TicketStatus from = ticket.getStatus();
@@ -159,9 +156,7 @@ public class TicketService {
             ticket.setAssigneeId(targetId);
             ticket.setStatus(TicketStatus.IN_PROGRESS);
         } else if (from == TicketStatus.IN_PROGRESS || from == TicketStatus.RESOLVED) {
-            if (actor.role() != Role.ADMIN) {
-                throw new BusinessException(ErrorCode.FORBIDDEN, "只有管理员可以改派处理中或待确认的工单");
-            }
+            accessPolicy.requireReassign(actor);
             ticket.setAssigneeId(targetId);
         } else {
             throw new BusinessException(ErrorCode.INVALID_TRANSITION, "工单已结束，不能再指派");
@@ -188,7 +183,7 @@ public class TicketService {
         if (!transition.allows(actor.role())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "当前角色不能执行「" + target.label() + "」");
         }
-        assertOwnership(actor, ticket);
+        accessPolicy.requireOwnership(actor, ticket);
 
         LocalDateTime now = LocalDateTime.now(clock);
         TicketStatus from = ticket.getStatus();
@@ -241,24 +236,12 @@ public class TicketService {
         return detail(actor, id);
     }
 
-    private void assertOwnership(AuthUser actor, Ticket ticket) {
-        if (actor.role() == Role.EMPLOYEE && !actor.id().equals(ticket.getRequesterId())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "只能操作自己提交的工单");
-        }
-        if (actor.role() == Role.AGENT && ticket.getAssigneeId() != null
-                && !actor.id().equals(ticket.getAssigneeId())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "不是该工单的处理人");
-        }
-    }
-
     private Ticket requireVisible(AuthUser actor, Long id) {
         Ticket ticket = ticketMapper.selectById(id);
         if (ticket == null) {
             throw BusinessException.notFound("工单");
         }
-        if (actor.role() == Role.EMPLOYEE && !actor.id().equals(ticket.getRequesterId())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "只能查看自己提交的工单");
-        }
+        accessPolicy.requireVisible(actor, ticket);
         return ticket;
     }
 
@@ -283,21 +266,9 @@ public class TicketService {
     }
 
     private List<String> allowedActions(AuthUser actor, Ticket ticket) {
-        List<String> actions = new ArrayList<>();
-        for (TicketTransition transition : TicketTransition.values()) {
-            if (transition.from() != ticket.getStatus() || !transition.allows(actor.role())) {
-                continue;
-            }
-            if (actor.role() == Role.EMPLOYEE && !actor.id().equals(ticket.getRequesterId())) {
-                continue;
-            }
-            if (actor.role() == Role.AGENT && ticket.getAssigneeId() != null
-                    && !actor.id().equals(ticket.getAssigneeId())) {
-                continue;
-            }
-            actions.add(transition.to().name());
-        }
-        return actions;
+        return accessPolicy.allowedTargets(actor, ticket).stream()
+                .map(Enum::name)
+                .toList();
     }
 
     private static String nameOf(Map<Long, String> names, Long id) {
