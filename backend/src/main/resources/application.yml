@@ -1,5 +1,6 @@
 server:
-  port: ${SERVER_PORT:8080}
+  # 云平台（Render/Railway 等）会注入 PORT，优先用它；本地默认 8080
+  port: ${SERVER_PORT:${PORT:8080}}
   shutdown: graceful
 
 spring:
