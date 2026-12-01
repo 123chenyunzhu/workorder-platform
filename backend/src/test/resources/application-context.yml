@@ -1,0 +1,15 @@
+# 只服务于 ApplicationContextTest：把数据源换成内存库、关掉 Flyway，
+# 让整棵 bean 图完整装配一次。不连真库，也不建表——这个 profile 只回答
+# 「容器能不能起来」，不回答「SQL 对不对」（后者由分页/导出等测试和线上冒烟管）。
+spring:
+  datasource:
+    url: jdbc:h2:mem:workorder;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password: ''
+    driver-class-name: org.h2.Driver
+  flyway:
+    enabled: false
+
+app:
+  jwt:
+    secret: context-test-secret-0123456789-abcdefgh

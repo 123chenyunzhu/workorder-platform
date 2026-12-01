@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,6 +21,12 @@ import java.io.IOException;
  *
  * <p>验签之外还要回查一次账号状态：token 只在签发那一刻代表用户，账号停用之后
  * 已发出的 token 必须立刻失效，否则「停用」在 token 生命周期内等于没做。
+ *
+ * <p>为什么用 {@link ObjectProvider} 取 mapper 而不是直接注入：Filter 是由
+ * {@code ServletContextInitializerBeans} 在容器 refresh 早期创建的，那时 MyBatis 的
+ * {@code sqlSessionTemplate} 还没就绪，直接注入会让整个应用起不来
+ * （{@code BeanCreationException: userMapper → sqlSessionTemplate}）。延迟到请求线程里取，
+ * 装配顺序不用动，回查的成本仍只有一次主键查询。
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -27,9 +34,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String PREFIX = "Bearer ";
 
     private final JwtService jwtService;
-    private final UserMapper userMapper;
+    private final ObjectProvider<UserMapper> userMapper;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UserMapper userMapper) {
+    public JwtAuthenticationFilter(JwtService jwtService, ObjectProvider<UserMapper> userMapper) {
         this.jwtService = jwtService;
         this.userMapper = userMapper;
     }
@@ -55,7 +62,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private boolean isActive(AuthUser user) {
-        User current = userMapper.selectById(user.id());
+        User current = userMapper.getObject().selectById(user.id());
         return current != null && Boolean.TRUE.equals(current.getEnabled());
     }
 }
