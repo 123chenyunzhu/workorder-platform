@@ -2,13 +2,27 @@
 
 > 目的：让面试官在 3 分钟内看到「权限、状态机、并发、导出」四件事，而不是把九个功能挨个点一遍。
 > 演示账号见 README：`admin` / `agent1` / `employee1`。
-> 线上地址：<https://workorder-platform-production.up.railway.app>（免费实例，空闲后第一次打开要等十几秒建连，建议面试前先点开预热）。
+> 线上地址：<https://workorder-platform-production.up.railway.app>（免费实例，空闲后第一次打开要等十几秒建连——**先做第 0 步预热，别让面试官看着转圈**）。
+
+## 预热（开场前 5 分钟，不占演示时间）
+
+免费实例空闲后第一次请求要重新建连，当场第一次点开会转 15～30 秒；更糟的情况是连着 TiDB 的空闲连接被回收，第一个请求要等十几秒才回来。提前打一轮就没事。
+
+1. 浏览器打开 <https://workorder-platform-production.up.railway.app/actuator/health>，看到 `{"status":"UP"}` 就算醒着。
+2. 再拿 `employee1 / Emp@123` 真登录一次首页——**别只看首页能不能打开**：首页是静态资源，被浏览器缓存后返回 200 也不能说明后端活着，能登录才说明到数据库那一跳是通的。
+3. 想更狠一点，命令行跑一轮只读冒烟（16 条，约 30 秒，不污染演示数据）：
+
+```bash
+BASE_URL=https://workorder-platform-production.up.railway.app node scripts/smoke.mjs
+```
+
+哪条挂了会带上 `traceId`，直接去后台日志定位——这个动作本身就是可以讲的：**部署出来的那一份还能不能用，靠 16 条真实 HTTP 检查兜，不靠人肉点**。
 
 ## 0. 开场（15 秒，不点鼠标）
 
 「这是一个工单与客户管理的后台。员工提单、客服接单、管理员调度，工单在一张显式的状态转移表里流转，
 所有写操作走乐观锁，全部接口统一返回体带 traceId。后端 Spring Boot 3 + MySQL + MyBatis-Plus，
-前端 Vue3 + Element Plus，69 个自动化测试，GitHub Actions 绿。」
+前端 Vue3 + Element Plus，100 个自动化测试，GitHub Actions 绿。」
 
 ## 1. 用 employee1 建单（30 秒）
 
@@ -43,8 +57,10 @@
 
 ## 5. 收尾（20 秒）
 
-打开 GitHub Actions 页面，指着绿色勾：「每次 push 跑 `./mvnw -B verify` 69 个测试，再校验 compose
+打开 GitHub Actions 页面，指着绿色勾：「每次 push 跑 `./mvnw -B verify` 100 个测试，再校验 compose
 配置并真实构建后端镜像。」然后打开 `docs/adr/0001`：「状态机为什么不写在 service 里，这里写了理由。」
+最后可以指一下 Smoke 那条：「线上是免费实例、手动重部署，所以另有一条每天 09:00 打 16 条只读检查的巡检，
+它不跟着 push 跑——push 那一刻打到的还是旧版本，绿了也说明不了什么。」
 
 ---
 
@@ -55,7 +71,8 @@
 
 ## 演示前检查清单
 
-- [ ] 后端已起（或公网地址可访问），首次访问若冷启动先自己点一次唤醒
+- [ ] `/actuator/health` 返回 `{"status":"UP"}`，且用 `employee1` 真登录成功一次（首页 200 不算数，可能来自缓存）
+- [ ] 时间允许的话跑一轮 `BASE_URL=… node scripts/smoke.mjs`，16/16
 - [ ] 演示库里至少有一张 `PENDING` 的单，便于直接演示接单
 - [ ] `admin` 能把状态筛成「待受理」并导出成功（确认浏览器没拦截下载）
-- [ ] Actions 最近一次运行是绿的
+- [ ] Actions 最近一次运行是绿的（CI + Smoke 各看一眼）
