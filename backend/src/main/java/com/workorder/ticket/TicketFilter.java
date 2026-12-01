@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.workorder.common.BusinessException;
 import com.workorder.common.ErrorCode;
+import com.workorder.common.LikePattern;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.util.StringUtils;
@@ -105,7 +106,7 @@ public final class TicketFilter {
 
         sortColumn = resolveSortColumn(sortBy);
         sortAscending = resolveAscending(sortDir);
-        keywordValue = StringUtils.hasText(keyword) ? keyword.trim() : null;
+        keywordValue = StringUtils.hasText(keyword) ? LikePattern.literal(keyword.trim()) : null;
         resolved = true;
         return this;
     }

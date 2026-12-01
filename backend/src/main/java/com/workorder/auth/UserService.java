@@ -7,6 +7,7 @@ import com.workorder.auth.dto.UserUpdateRequest;
 import com.workorder.auth.dto.UserView;
 import com.workorder.common.BusinessException;
 import com.workorder.common.ErrorCode;
+import com.workorder.common.LikePattern;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +36,8 @@ public class UserService {
                 .eq(enabled != null, User::getEnabled, enabled)
                 .orderByAsc(User::getId);
         if (StringUtils.hasText(keyword)) {
-            query.and(w -> w.like(User::getUsername, keyword).or().like(User::getDisplayName, keyword));
+            String pattern = LikePattern.literal(keyword.trim());
+            query.and(w -> w.like(User::getUsername, pattern).or().like(User::getDisplayName, pattern));
         }
         return userMapper.selectList(query).stream().map(UserView::from).toList();
     }

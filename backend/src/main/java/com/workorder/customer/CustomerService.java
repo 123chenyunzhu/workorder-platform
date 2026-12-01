@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.workorder.common.BusinessException;
 import com.workorder.common.ErrorCode;
+import com.workorder.common.LikePattern;
 import com.workorder.customer.dto.CustomerRequest;
 import com.workorder.customer.dto.CustomerView;
 import org.springframework.stereotype.Service;
@@ -30,7 +31,8 @@ public class CustomerService {
                 .eq(enabled != null, Customer::getEnabled, enabled)
                 .orderByAsc(Customer::getId);
         if (StringUtils.hasText(keyword)) {
-            query.and(w -> w.like(Customer::getName, keyword).or().like(Customer::getContactName, keyword));
+            String pattern = LikePattern.literal(keyword.trim());
+            query.and(w -> w.like(Customer::getName, pattern).or().like(Customer::getContactName, pattern));
         }
         return customerMapper.selectList(query).stream().map(CustomerView::from).toList();
     }

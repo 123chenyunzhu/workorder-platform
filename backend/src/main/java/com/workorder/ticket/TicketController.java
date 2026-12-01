@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -58,10 +59,11 @@ public class TicketController {
         return ApiResponse.ok(ticketService.detail(currentUser.require(), id));
     }
 
-    @Operation(summary = "提交工单")
+    @Operation(summary = "提交工单。带 Idempotency-Key 时同一报单人重复提交只会有一张单")
     @PostMapping
-    public ApiResponse<TicketDetail> create(@Valid @RequestBody CreateTicketRequest request) {
-        return ApiResponse.ok(ticketService.submit(currentUser.require(), request));
+    public ApiResponse<TicketDetail> create(@Valid @RequestBody CreateTicketRequest request,
+                                            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        return ApiResponse.ok(ticketService.submit(currentUser.require(), request, idempotencyKey));
     }
 
     @Operation(summary = "指派 / 认领")

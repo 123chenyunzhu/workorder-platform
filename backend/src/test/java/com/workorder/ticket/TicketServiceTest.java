@@ -114,7 +114,7 @@ class TicketServiceTest {
         stubDetailLookups();
 
         TicketDetail detail = service.submit(employee,
-                new CreateTicketRequest("打印机无法连接", "12 楼打印机离线", "HIGH", "HARDWARE", 1L));
+                new CreateTicketRequest("打印机无法连接", "12 楼打印机离线", "HIGH", "HARDWARE", 1L), null);
 
         assertThat(detail.summary().status()).isEqualTo("PENDING");
         assertThat(detail.summary().ticketNo()).isEqualTo("WO-20261129-0100");

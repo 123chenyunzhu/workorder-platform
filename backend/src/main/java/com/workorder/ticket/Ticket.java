@@ -32,6 +32,9 @@ public class Ticket {
 
     private Long requesterId;
 
+    /** 客户端幂等键（Idempotency-Key），同一报单人内唯一；为空表示客户端没带 */
+    private String clientRequestId;
+
     private Long assigneeId;
 
     /** 进入 RESOLVED 时必填 */

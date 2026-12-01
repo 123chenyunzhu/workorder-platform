@@ -16,11 +16,13 @@ import com.workorder.ticket.dto.CreateTicketRequest;
 import com.workorder.ticket.dto.TicketDetail;
 import com.workorder.ticket.dto.TicketSummary;
 import com.workorder.ticket.dto.TransitionRequest;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -33,6 +35,12 @@ import java.util.List;
 public class TicketService {
 
     private static final DateTimeFormatter TICKET_NO_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+
+    /** 幂等键上限，与 ticket.client_request_id 列宽一致 */
+    private static final int MAX_REQUEST_KEY_LENGTH = 64;
+
+    /** 没带幂等键时的兜底窗口：同一个报单人在 60 秒内提交相同内容视为重放 */
+    private static final Duration SUBMIT_DEDUPE_WINDOW = Duration.ofSeconds(60);
 
     private final TicketMapper ticketMapper;
     private final TicketActivityMapper activityMapper;
@@ -59,7 +67,19 @@ public class TicketService {
     }
 
     @Transactional
-    public TicketDetail submit(AuthUser actor, CreateTicketRequest request) {
+    public TicketDetail submit(AuthUser actor, CreateTicketRequest request, String idempotencyKey) {
+        String requestKey = StringUtils.hasText(idempotencyKey) ? idempotencyKey.trim() : null;
+        if (requestKey != null && requestKey.length() > MAX_REQUEST_KEY_LENGTH) {
+            throw new BusinessException(ErrorCode.INVALID_PARAM,
+                    "Idempotency-Key 最长 " + MAX_REQUEST_KEY_LENGTH + " 个字符");
+        }
+
+        // 先看是不是同一意图的重放：带键按 (报单人, 键) 命中，没带键按 60 秒窗口内的相同内容兜底
+        Ticket replay = findReplay(actor, request, requestKey);
+        if (replay != null) {
+            return detail(actor, replay.getId());
+        }
+
         Customer customer = customerService.requireActive(request.customerId());
         LocalDateTime now = LocalDateTime.now(clock);
 
@@ -71,10 +91,20 @@ public class TicketService {
         ticket.setCategory(TicketCategory.valueOf(request.category()));
         ticket.setCustomerId(customer.getId());
         ticket.setRequesterId(actor.id());
+        ticket.setClientRequestId(requestKey);
         ticket.setVersion(0);
         ticket.setCreatedAt(now);
         ticket.setUpdatedAt(now);
-        ticketMapper.insert(ticket);
+        try {
+            ticketMapper.insert(ticket);
+        } catch (DuplicateKeyException concurrent) {
+            // 两个请求同时过了上面的查重：唯一索引只会放行一个，另一个把赢家的单返回
+            Ticket winner = findByRequestKey(actor.id(), requestKey);
+            if (winner != null) {
+                return detail(actor, winner.getId());
+            }
+            throw concurrent;
+        }
 
         // 单号依赖自增 id，用一次无 version 条件的 update 回填，避免把乐观锁计数打乱
         String ticketNo = "WO-" + now.format(TICKET_NO_DATE) + "-" + String.format("%04d", ticket.getId() % 10000);
@@ -215,6 +245,32 @@ public class TicketService {
         ticket.setUpdatedAt(LocalDateTime.now(clock));
         ticketMapper.updateById(ticket);
         return detail(actor, id);
+    }
+
+    /**
+     * 判断这次提交是不是已受理过的重放。带幂等键比键；没带键比内容，窗口 {@link #SUBMIT_DEDUPE_WINDOW}。
+     */
+    private Ticket findReplay(AuthUser actor, CreateTicketRequest request, String requestKey) {
+        if (requestKey != null) {
+            return findByRequestKey(actor.id(), requestKey);
+        }
+        return ticketMapper.selectOne(Wrappers.<Ticket>lambdaQuery()
+                .eq(Ticket::getRequesterId, actor.id())
+                .eq(Ticket::getTitle, request.title().trim())
+                .eq(Ticket::getDescription, request.description().trim())
+                .ge(Ticket::getCreatedAt, LocalDateTime.now(clock).minus(SUBMIT_DEDUPE_WINDOW))
+                .orderByDesc(Ticket::getId)
+                .last("LIMIT 1"));
+    }
+
+    private Ticket findByRequestKey(Long requesterId, String requestKey) {
+        if (requestKey == null) {
+            return null;
+        }
+        return ticketMapper.selectOne(Wrappers.<Ticket>lambdaQuery()
+                .eq(Ticket::getRequesterId, requesterId)
+                .eq(Ticket::getClientRequestId, requestKey)
+                .last("LIMIT 1"));
     }
 
     private Ticket requireVisible(AuthUser actor, Long id) {

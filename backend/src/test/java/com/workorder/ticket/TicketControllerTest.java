@@ -43,6 +43,9 @@ class TicketControllerTest {
     private TicketExportService ticketExportService;
     @MockitoBean
     private CurrentUser currentUser;
+    /** 过滤器现在要回查账号状态，切片测试里给个空实现即可（addFilters=false 不会真正走到它） */
+    @MockitoBean
+    private com.workorder.auth.UserMapper userMapper;
     @MockitoBean
     private JwtService jwtService;
 
@@ -119,7 +122,7 @@ class TicketControllerTest {
     @Test
     @DisplayName("合法请求体可以建单")
     void createAcceptsValidPayload() throws Exception {
-        when(ticketService.submit(any(), any())).thenReturn(null);
+        when(ticketService.submit(any(), any(), any())).thenReturn(null);
 
         String payload = """
                 {"title":"打印机离线","description":"12 楼东侧","priority":"HIGH","category":"HARDWARE","customerId":1}
