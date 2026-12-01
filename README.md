@@ -251,6 +251,27 @@ cd frontend && npm install && npm run dev   # http://localhost:5173，/api 代�
    `minimum-idle`、`keepalive-time` 调大，尽量让连接池保持热连接。
 5. 另一条路：任意 VPS 上 `docker compose up -d` + Caddy/Nginx 反代自动 HTTPS，不改一行代码。
 
+### 迁移失败怎么修（真实踩过的坑）
+
+容器在迁移途中被杀掉，`flyway_schema_history` 会留下一条 `success = 0` 的记录，之后**每次启动都在校验阶段直接失败**，应用连启动的机会都没有：
+
+```text
+FlywayValidateException: Detected failed migration to version 3 (ticket idempotency)
+```
+
+修法是把失败记录清掉再重放。本仓库留了一个开关，只在 `flyway-repair` profile 下生效：
+
+```bash
+# 临时把它加进环境变量，部署一次；起来之后把这个变量删掉再部署
+SPRING_PROFILES_ACTIVE=flyway-repair
+```
+
+它做的是 `flyway.repair()` → `flyway.migrate()`。**不要长期留着**：自动 repair 会把真正的 schema 漂移一起抹平，那时候问题只会更晚暴露。
+
+这次事故还牵出一个环境差异：`V3` 原本写成的是一条 `ALTER TABLE ... ADD COLUMN ..., ADD UNIQUE KEY (...client_request_id...)`，
+MySQL 8 接受，**TiDB 报 `Error 1072 column does not exist: client_request_id`**（同一条 ALTER 里不能给刚加的列建索引）。
+现在拆成了三条独立语句。教训是本地 Docker Compose 跑得过，不代表线上那个引擎也跑得过。
+
 ---
 
 ## 9. 测试
