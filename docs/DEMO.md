@@ -22,7 +22,7 @@ BASE_URL=https://workorder-platform-production.up.railway.app node scripts/smoke
 
 「这是一个工单与客户管理的后台。员工提单、客服接单、管理员调度，工单在一张显式的状态转移表里流转，
 所有写操作走乐观锁，全部接口统一返回体带 traceId。后端 Spring Boot 3 + MySQL + MyBatis-Plus，
-前端 Vue3 + Element Plus，100 个自动化测试，GitHub Actions 绿。」
+前端 Vue3 + Element Plus，101 个自动化测试，GitHub Actions 绿。」
 
 ## 1. 用 employee1 建单（30 秒）
 
@@ -57,7 +57,7 @@ BASE_URL=https://workorder-platform-production.up.railway.app node scripts/smoke
 
 ## 5. 收尾（20 秒）
 
-打开 GitHub Actions 页面，指着绿色勾：「每次 push 跑 `./mvnw -B verify` 100 个测试，再校验 compose
+打开 GitHub Actions 页面，指着绿色勾：「每次 push 跑 `./mvnw -B verify` 101 个测试，再校验 compose
 配置并真实构建后端镜像。」然后打开 `docs/adr/0001`：「状态机为什么不写在 service 里，这里写了理由。」
 最后可以指一下 Smoke 那条：「线上是免费实例、手动重部署，所以另有一条每天 09:00 打 16 条只读检查的巡检，
 它不跟着 push 跑——push 那一刻打到的还是旧版本，绿了也说明不了什么。」

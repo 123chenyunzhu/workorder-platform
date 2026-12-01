@@ -4,7 +4,7 @@
 全流程有权限校验、乐观锁保护、时间线留痕，并支持按条件导出 Excel。
 
 后端 Spring Boot 3 + MyBatis-Plus + MySQL + Flyway，前端 Vue 3 + Element Plus，
-Docker Compose 一条命令起全套，GitHub Actions 跑 100 个自动化测试。
+Docker Compose 一条命令起全套，GitHub Actions 跑 101 个自动化测试。
 
 [![CI](https://github.com/123chenyunzhu/workorder-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/123chenyunzhu/workorder-platform/actions/workflows/ci.yml)
 
@@ -70,7 +70,7 @@ Docker Compose 一条命令起全套，GitHub Actions 跑 100 个自动化测试
 | 6 | Excel 导出 | `ticket/export/TicketExportService`：与列表复用同一 `TicketFilter`，EasyExcel 流式写出；超过 5000 行直接 400，不截断 | 筛选后导出，行数与筛选结果一致 |
 | 7 | Docker Compose 一键起 | `infra/docker-compose.yml`：MySQL 8.4 + 后端 + Nginx 前端，含健康检查与启动顺序，Flyway 自动建表灌种子 | 新机器 `docker compose up -d` 即可登录 |
 | 8 | 可访问的部署地址 | 单镜像部署到 Railway，数据库用 TiDB Cloud Starter（MySQL 兼容），前后端同源（见第 8 节） | 打开 <https://workorder-platform-production.up.railway.app> 登录 → 建单 → 流转 → 导出 |
-| 9 | 自动化测试与 CI | 100 个测试（含 14 个 MockMvc），GitHub Actions `./mvnw -B verify` + `docker compose config` + `docker build` | 见 Actions 徽章；本地 `cd backend && ./mvnw verify` |
+| 9 | 自动化测试与 CI | 101 个测试（含 14 个 MockMvc），GitHub Actions `./mvnw -B verify` + `docker compose config` + `docker build` | 见 Actions 徽章；本地 `cd backend && ./mvnw verify` |
 
 ---
 
@@ -280,12 +280,12 @@ MySQL 8 接受，**TiDB 报 `Error 1072 column does not exist: client_request_id
 cd backend && ./mvnw verify
 ```
 
-当前 **100 个测试全绿**（`Tests run: 100, Failures: 0, Errors: 0`）：
+当前 **101 个测试全绿**（`Tests run: 101, Failures: 0, Errors: 0`）：
 
 | 测试类 | 数量 | 覆盖 |
 |---|---|---|
 | `TicketTransitionTest` | 27 | 7 条合法边、非法边、角色守卫、终态判定 |
-| `TicketServiceTest` | 10 | 提交、指派、结论必填、驳回、关闭、重开、乐观锁冲突、时间线 |
+| `TicketServiceTest` | 11 | 提交、单号唯一性（跨 1 万单不撞号）、指派、结论必填、驳回、关闭、重开、乐观锁冲突、时间线 |
 | `TicketFilterTest` | 15 | 参数归一化、枚举/排序/分页越界一律 400、关键词去空白、数据边界进 WHERE、导出口不分页 |
 | `TicketPresenterTest` | 5 | 整页批量取名（一次查库）、时间线操作人补齐、可执行动作由策略算、空列表不查库 |
 | `TicketAccessPolicyTest` | 12 | 数据边界、可见性、归属校验、指派/改派规则、各角色可执行动作 |
@@ -349,7 +349,7 @@ workorder-platform/
 │   ├── src/main/resources/
 │   │   ├── application.yml
 │   │   └── db/migration/ # V1__schema.sql、V2__seed.sql
-│   ├── src/test/java/    # 100 个测试
+│   ├── src/test/java/    # 101 个测试
 │   └── Dockerfile
 ├── frontend/            # Vue3 + Vite（登录/工单列表/工单详情/客户/用户）
 ├── scripts/smoke.mjs    # 线上只读冒烟（Node 20，无依赖）
@@ -386,7 +386,7 @@ workorder-platform/
 
 > 独立实现 Spring Boot 3 + Vue3 的企业工单系统：显式状态转移表 + 角色守卫 + 乐观锁保证流转正确性，
 > 统一返回体与全局异常、参数校验、分页条件查询、Excel 导出（与列表共用查询对象），
-> 100 个自动化测试（含 14 个 MockMvc），Docker Compose 一键起全套，GitHub Actions 持续集成。
+> 101 个自动化测试（含 14 个 MockMvc），Docker Compose 一键起全套，GitHub Actions 持续集成。
 
 **五个高频追问**
 
