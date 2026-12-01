@@ -17,6 +17,9 @@ import java.io.IOException;
 /**
  * 只做一件事：把 Bearer token 变成 SecurityContext 里的登录态。解析失败就保持匿名，
  * 由 Spring Security 的 entry point 统一回 401。
+ *
+ * <p>验签之外还要回查一次账号状态：token 只在签发那一刻代表用户，账号停用之后
+ * 已发出的 token 必须立刻失效，否则「停用」在 token 生命周期内等于没做。
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
@@ -24,9 +27,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final UserMapper userMapper;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService, UserMapper userMapper) {
         this.jwtService = jwtService;
+        this.userMapper = userMapper;
     }
 
     @Override
@@ -36,6 +41,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (StringUtils.hasText(header) && header.startsWith(PREFIX)
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             jwtService.parse(header.substring(PREFIX.length())).ifPresent(user -> {
+                if (!isActive(user)) {
+                    // 账号已停用或已删除：不放登录态，落到匿名 → 401
+                    return;
+                }
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -43,5 +52,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             });
         }
         chain.doFilter(request, response);
+    }
+
+    private boolean isActive(AuthUser user) {
+        User current = userMapper.selectById(user.id());
+        return current != null && Boolean.TRUE.equals(current.getEnabled());
     }
 }

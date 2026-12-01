@@ -31,6 +31,9 @@ class AuthControllerTest {
     private CurrentUser currentUser;
     @MockitoBean
     private JwtService jwtService;
+    /** 过滤器要回查账号状态；切片里给个空实现（addFilters=false 不会真正走到它） */
+    @MockitoBean
+    private UserMapper userMapper;
 
     @Test
     @DisplayName("登录成功返回 token 与用户信息")
