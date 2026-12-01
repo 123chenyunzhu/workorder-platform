@@ -325,7 +325,11 @@ node scripts/smoke.mjs 登录          # 也可以只跑匹配关键词的用例
 
 `health` 那一条自带重试（免费实例冷启动、跨境链路抖动），其余用例失败就是真失败——不重试，避免把偶发挂掉洗成绿。
 
-想让它每天 09:00（北京时间）自动巡一轮，把 `scripts/smoke-workflow.yml` 复制到 `.github/workflows/smoke.yml` 即可（模板里写了为什么没直接放进去：推送 token 只有 `repo` 作用域，GitHub 不允许经 API 改 `.github/workflows/*`）。workflow 也支持 `workflow_dispatch`，部署完随手填 `base_url` 验一把。
+它由 `.github/workflows/smoke.yml` 每天 09:00（北京时间）自动巡一轮：`cron '0 1 * * *'`，`concurrency` 串行、不取消进行中的一轮，`SMOKE_COLDSTART_RETRIES=10` 给免费实例冷启动留足余量。也支持手动触发（Actions → Smoke → Run workflow），`base_url` 输入默认线上地址，部署完填当次地址验一把。
+
+不跟着 push 触发，是因为线上是手动重部署的——代码先进仓库、镜像再上线，push 那一刻打到的还是旧版本，跑绿了也不能说明新版本没问题。
+
+> 说明：这份 workflow 是走 GitHub 网页上传的。本地推送用的 token 只有 `repo` 作用域，GitHub 会直接拒绝经 API 写 `.github/workflows/*`（`POST /git/trees` 带该路径返回 404，同一请求换成别的路径就 200）。
 
 2026-12-01 对线上跑：**16 / 16 通过，25.5s**。
 
@@ -349,6 +353,7 @@ workorder-platform/
 │   └── Dockerfile
 ├── frontend/            # Vue3 + Vite（登录/工单列表/工单详情/客户/用户）
 ├── scripts/smoke.mjs    # 线上只读冒烟（Node 20，无依赖）
+├── .github/workflows/   # ci.yml（单测 + 镜像构建）、smoke.yml（每天巡检线上）
 ├── infra/docker-compose.yml
 ├── docs/adr/            # 架构决策记录
 ├── GLOSSARY.md          # 领域术语
