@@ -4,7 +4,7 @@
 全流程有权限校验、乐观锁保护、时间线留痕，并支持按条件导出 Excel。
 
 后端 Spring Boot 3 + MyBatis-Plus + MySQL + Flyway，前端 Vue 3 + Element Plus，
-Docker Compose 一条命令起全套，GitHub Actions 跑 98 个自动化测试。
+Docker Compose 一条命令起全套，GitHub Actions 跑 99 个自动化测试。
 
 [![CI](https://github.com/123chenyunzhu/workorder-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/123chenyunzhu/workorder-platform/actions/workflows/ci.yml)
 
@@ -70,7 +70,7 @@ Docker Compose 一条命令起全套，GitHub Actions 跑 98 个自动化测试�
 | 6 | Excel 导出 | `ticket/export/TicketExportService`：与列表复用同一 `TicketFilter`，EasyExcel 流式写出；超过 5000 行直接 400，不截断 | 筛选后导出，行数与筛选结果一致 |
 | 7 | Docker Compose 一键起 | `infra/docker-compose.yml`：MySQL 8.4 + 后端 + Nginx 前端，含健康检查与启动顺序，Flyway 自动建表灌种子 | 新机器 `docker compose up -d` 即可登录 |
 | 8 | 可访问的部署地址 | 单镜像部署到 Railway，数据库用 TiDB Cloud Starter（MySQL 兼容），前后端同源（见第 8 节） | 打开 <https://workorder-platform-production.up.railway.app> 登录 → 建单 → 流转 → 导出 |
-| 9 | 自动化测试与 CI | 98 个测试（含 14 个 MockMvc），GitHub Actions `./mvnw -B verify` + `docker compose config` + `docker build` | 见 Actions 徽章；本地 `cd backend && ./mvnw verify` |
+| 9 | 自动化测试与 CI | 99 个测试（含 14 个 MockMvc），GitHub Actions `./mvnw -B verify` + `docker compose config` + `docker build` | 见 Actions 徽章；本地 `cd backend && ./mvnw verify` |
 
 ---
 
@@ -259,7 +259,7 @@ cd frontend && npm install && npm run dev   # http://localhost:5173，/api 代�
 cd backend && ./mvnw verify
 ```
 
-当前 **98 个测试全绿**（`Tests run: 98, Failures: 0, Errors: 0`）：
+当前 **99 个测试全绿**（`Tests run: 99, Failures: 0, Errors: 0`）：
 
 | 测试类 | 数量 | 覆盖 |
 |---|---|---|
@@ -269,7 +269,7 @@ cd backend && ./mvnw verify
 | `TicketPresenterTest` | 5 | 整页批量取名（一次查库）、时间线操作人补齐、可执行动作由策略算、空列表不查库 |
 | `TicketAccessPolicyTest` | 12 | 数据边界、可见性、归属校验、指派/改派规则、各角色可执行动作 |
 | `JwtServiceTest` | 4 | 签发解析、过期、篡改、角色声明 |
-| `JwtAuthenticationFilterTest` | 3 | 带 token / 无 token / 非法 token |
+| `JwtAuthenticationFilterTest` | 4 | 带 token / 无 token / 非法 token / 停用账号的旧 token 不建登录态 |
 | `CustomerServiceTest` | 4 | 创建、更新、软删除、名称唯一 |
 | `TicketExcelRowTest` | 2 | 字段映射、枚举中文化 |
 | `TicketExportServiceTest` | 2 | EasyExcel 写出后回读校验行数与单元格 |
@@ -323,7 +323,7 @@ workorder-platform/
 │   ├── src/main/resources/
 │   │   ├── application.yml
 │   │   └── db/migration/ # V1__schema.sql、V2__seed.sql
-│   ├── src/test/java/    # 98 个测试
+│   ├── src/test/java/    # 99 个测试
 │   └── Dockerfile
 ├── frontend/            # Vue3 + Vite（登录/工单列表/工单详情/客户/用户）
 ├── scripts/smoke.mjs    # 线上只读冒烟（Node 20，无依赖）
@@ -359,7 +359,7 @@ workorder-platform/
 
 > 独立实现 Spring Boot 3 + Vue3 的企业工单系统：显式状态转移表 + 角色守卫 + 乐观锁保证流转正确性，
 > 统一返回体与全局异常、参数校验、分页条件查询、Excel 导出（与列表共用查询对象），
-> 98 个自动化测试（含 14 个 MockMvc），Docker Compose 一键起全套，GitHub Actions 持续集成。
+> 99 个自动化测试（含 14 个 MockMvc），Docker Compose 一键起全套，GitHub Actions 持续集成。
 
 **五个高频追问**
 
