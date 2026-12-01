@@ -290,6 +290,23 @@ CI（`.github/workflows/ci.yml`）：`backend` job 跑 `./mvnw -B verify` 并上
 | 空标题 + 非法枚举建单 | `400`（带字段级错误） |
 | 按 `status=PENDING` 导出 | `200`，`application/vnd.openxmlformats…`，xlsx 4 KB |
 
+### 线上冒烟（`scripts/smoke.mjs`）
+
+单元测试证明代码对，但证明不了"部署出来的那一份还能用"。`scripts/smoke.mjs` 拿真实 HTTP 打一遍已经上线的实例，16 条**只读**检查（不建单、不流转，避免往演示数据里堆垃圾）：
+
+```bash
+BASE_URL=https://workorder-platform-production.up.railway.app node scripts/smoke.mjs
+node scripts/smoke.mjs 登录          # 也可以只跑匹配关键词的用例
+```
+
+覆盖的是契约而不是实现：分页上限 100、排序白名单、枚举校验、关键词筛选真的生效、详情带 `allowedActions` 与时间线、报单人看不到别人的单（403）、导出是真正的 xlsx（校验 zip 魔数，光看 Content-Type 会把错误页当成功）、无 token 401。失败信息里带 `traceId`，直接拿去后台日志定位。
+
+`health` 那一条自带重试（免费实例冷启动、跨境链路抖动），其余用例失败就是真失败——不重试，避免把偶发挂掉洗成绿。
+
+想让它每天 09:00（北京时间）自动巡一轮，把 `scripts/smoke-workflow.yml` 复制到 `.github/workflows/smoke.yml` 即可（模板里写了为什么没直接放进去：推送 token 只有 `repo` 作用域，GitHub 不允许经 API 改 `.github/workflows/*`）。workflow 也支持 `workflow_dispatch`，部署完随手填 `base_url` 验一把。
+
+2026-12-01 对线上跑：**16 / 16 通过，25.5s**。
+
 ---
 
 ## 10. 目录结构
@@ -309,6 +326,7 @@ workorder-platform/
 │   ├── src/test/java/    # 98 个测试
 │   └── Dockerfile
 ├── frontend/            # Vue3 + Vite（登录/工单列表/工单详情/客户/用户）
+├── scripts/smoke.mjs    # 线上只读冒烟（Node 20，无依赖）
 ├── infra/docker-compose.yml
 ├── docs/adr/            # 架构决策记录
 ├── GLOSSARY.md          # 领域术语

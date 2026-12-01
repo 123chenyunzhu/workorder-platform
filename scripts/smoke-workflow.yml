@@ -1,0 +1,37 @@
+name: Smoke
+
+# 这是模板，不是生效的 workflow：复制到 .github/workflows/smoke.yml 才会被 GitHub 运行。
+# 之所以放在这里，是因为推送用的 token 只有 repo 作用域，GitHub 拒绝经 API 写
+# .github/workflows/*（需要 workflow 作用域）。给 token 补上作用域或直接在网页上建文件即可。
+#
+# 只读冒烟打的是"已经部署好的实例"，所以不跟着 push 跑（Railway 是手动重部署的），
+# 而是定时兜一轮 + 需要时手动点。部署完想验一把：run workflow，把 base_url 填成当次地址。
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 目标地址（不带结尾斜杠）
+        required: false
+        default: https://workorder-platform-production.up.railway.app
+  schedule:
+    - cron: '0 1 * * *' # 每天 09:00（北京时间）
+
+concurrency:
+  group: smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Read-only smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run smoke
+        env:
+          BASE_URL: ${{ inputs.base_url || 'https://workorder-platform-production.up.railway.app' }}
+          SMOKE_COLDSTART_RETRIES: '10'
+        run: node scripts/smoke.mjs
