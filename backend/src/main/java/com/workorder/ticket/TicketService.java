@@ -106,8 +106,10 @@ public class TicketService {
             throw concurrent;
         }
 
-        // 单号依赖自增 id，用一次无 version 条件的 update 回填，避免把乐观锁计数打乱
-        String ticketNo = "WO-" + now.format(TICKET_NO_DATE) + "-" + String.format("%04d", ticket.getId() % 10000);
+        // 单号依赖自增 id，用一次无 version 条件的 update 回填，避免把乐观锁计数打乱。
+        // 不能对 id 取模：同一天累计到第 1 万单后序号回绕，与已有单号撞 uk_ticket_no，接口直接 500。
+        // 宽度交给 %04d 自己撑开（100000 就是 6 位），唯一性则完全由自增 id 保证。
+        String ticketNo = "WO-" + now.format(TICKET_NO_DATE) + "-" + String.format("%04d", ticket.getId());
         ticketMapper.update(null, Wrappers.<Ticket>lambdaUpdate()
                 .eq(Ticket::getId, ticket.getId())
                 .set(Ticket::getTicketNo, ticketNo));

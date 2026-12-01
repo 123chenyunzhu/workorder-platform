@@ -125,6 +125,30 @@ class TicketServiceTest {
     }
 
     @Test
+    @DisplayName("提交工单：单号用完整自增 id，跨 1 万后不与其他单撞号")
+    void submitKeepsTicketNoUniqueBeyondTenThousand() {
+        Customer customer = new Customer();
+        customer.setId(1L);
+        customer.setEnabled(true);
+        when(customerService.requireActive(1L)).thenReturn(customer);
+        doAnswer(invocation -> {
+            Ticket entity = invocation.getArgument(0);
+            entity.setId(10265L);
+            return 1;
+        }).when(ticketMapper).insert(any(Ticket.class));
+
+        Ticket persisted = ticket(10265L, TicketStatus.PENDING, 4L, null);
+        when(ticketMapper.selectById(10265L)).thenReturn(persisted);
+        stubDetailLookups();
+
+        TicketDetail detail = service.submit(employee,
+                new CreateTicketRequest("打印机无法连接", "12 楼打印机离线", "HIGH", "HARDWARE", 1L), null);
+
+        // 老实现取 id % 10000，10265 会变成 0265，与 id=265 的单号重复，撞 uk_ticket_no 直接 500
+        assertThat(detail.summary().ticketNo()).isEqualTo("WO-20261129-10265");
+    }
+
+    @Test
     @DisplayName("处理人认领：PENDING → IN_PROGRESS 且指派给自己")
     void agentClaimsTicket() {
         Ticket ticket = ticket(5L, TicketStatus.PENDING, 5L, null);
